@@ -48,7 +48,8 @@ async function chooseFolder(ctx: HandlerContext): Promise<string | null> {
   return result.canceled ? null : (result.filePaths[0] ?? null)
 }
 
-function listProject(ctx: HandlerContext, path: string): Project {
+async function listProject(ctx: HandlerContext, path: string): Promise<Project> {
+  await ctx.manager.projectAdmin.noteFolder(path)
   const project = ctx.manager.projectAdmin.addProject(path)
   ctx.manager.mcp.primeApproval(project.id)
   ctx.reconcileLocalHistory()
@@ -58,7 +59,7 @@ function listProject(ctx: HandlerContext, path: string): Project {
 export async function ensurePlayground(ctx: HandlerContext): Promise<Project> {
   const path = playgroundPath(homedir(), process.platform)
   await mkdir(path, { recursive: true })
-  const project = listProject(ctx, path)
+  const project = await listProject(ctx, path)
   if (!existsSync(join(path, '.git'))) {
     const err = await ctx.manager.worktrees.initGitForProject(project.id)
     if (err?.includes('ENOENT')) plog.info(`playground not git-inited, git is missing: ${err}`)

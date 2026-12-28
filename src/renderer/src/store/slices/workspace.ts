@@ -210,8 +210,7 @@ export const createWorkspaceSlice: Slice<WorkspaceSlice> = (set, get, store) => 
       playgroundPicked: false,
       view: 'new',
       activeId: null,
-      agentStack: [],
-      focusedPeerId: null
+      agentStack: []
     })
   },
 

@@ -55,6 +55,7 @@ export function SideBySide({
     if (ovR.current) drawStrip(ovR.current, pr, draws, { ...geo('r'), cur, ticks })
   })
 
+  const { keepPlace, holdPlace } = useKeepPlace({ placeRef, model }, r.rows, topsR, paneR)
   const follow = (from: Side): void => {
     const src = pane(from)
     const dst = pane(from === 'l' ? 'r' : 'l')
@@ -67,6 +68,7 @@ export function SideBySide({
     const src = pane(s)
     const dst = pane(s === 'l' ? 'r' : 'l')
     if (src && dst && dst.scrollLeft !== src.scrollLeft) dst.scrollLeft = src.scrollLeft
+    if (s === 'r') keepPlace()
     if (sync && s === leader.current) follow(s)
     draw()
   }
@@ -75,7 +77,6 @@ export function SideBySide({
     draw()
   }
   useEffect(draw, [draws, cur, ticks])
-  const { keepPlace, holdPlace } = useKeepPlace({ placeRef, wrap }, r.rows, topsR, paneR)
   const lineUp = useEffectEvent(() => {
     leader.current = 'r'
     follow('r')
@@ -89,7 +90,6 @@ export function SideBySide({
   }, [])
 
   useImperativeHandle(navRef, () => ({
-    keepPlace,
     toChange: (b) => {
       const c = model.changes[b]
       if (!c) return
@@ -99,6 +99,7 @@ export function SideBySide({
       if (p) scrollPaneTo(p, spanY(geo(s).tops, geo(s).spans[b]!)[0])
       const o = pane(s === 'l' ? 'r' : 'l')
       if (!sync && o) scrollPaneTo(o, spanY(geo(s === 'l' ? 'r' : 'l').tops, geo(s === 'l' ? 'r' : 'l').spans[b]!)[0])
+      keepPlace()
     },
     toRow: (key) => {
       const s: Side = key >= 1e7 ? 'r' : 'l'
@@ -108,6 +109,7 @@ export function SideBySide({
       const t = geo(s).tops
       const row = key % 1e7
       p.scrollTop = Math.max(0, (t[row] ?? 0) - p.clientHeight * 0.4)
+      keepPlace()
     }
   }))
 
@@ -136,7 +138,7 @@ export function SideBySide({
         onScroll={() => onScroll('l')}
         onLead={() => (leader.current = 'l')}
         onLayout={onLayout}
-        className="pl"
+        className={sync ? 'pl' : 'pl free'}
       />
       <svg
         className="seam"
@@ -161,7 +163,10 @@ export function SideBySide({
         topsRef={topsR}
         onScroll={() => onScroll('r')}
         onLead={() => (leader.current = 'r')}
-        onLayout={() => (holdPlace(), onLayout())}
+        onLayout={() => {
+          if (holdPlace()) leader.current = 'r'
+          onLayout()
+        }}
         className="pr"
       />
       <div

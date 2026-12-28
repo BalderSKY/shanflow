@@ -30,8 +30,17 @@ import {
 
 type Command<K extends BoardCommand['op']> = Extract<BoardCommand, { op: K }>
 
+const UNFINISHED = { finishedBy: undefined, finishedAt: undefined, asked: undefined, approvedBy: undefined } as const
+
 export function finishBoardStage(step: BoardStep, command: Command<'finish'>): BoardRuling {
   return withOpenItem(step, command.itemNumber, (item) => finishStage(step, item, command.outputs))
+}
+
+export function askBoardApproval(step: BoardStep, command: Command<'ask_approval'>): BoardRuling {
+  return withOpenItem(step, command.itemNumber, (item) => {
+    const asked = !boardReviewOn(step.board, item, item.stageId)
+    return heldByOther(step, item) ?? finishStage(step, item, command.outputs, asked)
+  })
 }
 
 export function moveBoardItem(step: BoardStep, command: Command<'move'>): BoardRuling {
@@ -70,7 +79,8 @@ export function skipBoardStage(step: BoardStep, command: Command<'skip'>): Board
     const from = boardStageIndex(step.board, item.stageId)
     if (to < from) return refuseBoard('stage_passed')
     if (to === from && item.status === 'in_review') return refuseBoard('waiting_for_review')
-    if (step.actor.kind === 'session' && boardReviewOn(step.board, item, command.stageId)) return refuseBoard('needs_review')
+    const toSee = step.actor.kind === 'session' && whatNeedsReview(step, item, command.stageId)
+    if (toSee) return refuseBoard('needs_review', toSee)
     const reason = command.reason.trim()
     const skipped = patchStageRecord(item, command.stageId, { skipped: { reason, by: step.actor } })
     const next = to === from ? advanceBoardItem(step.board, skipped, step.context.at) : skipped
@@ -78,40 +88,49 @@ export function skipBoardStage(step: BoardStep, command: Command<'skip'>): Board
   })
 }
 
+function whatNeedsReview({ board }: BoardStep, item: BoardItem, stageId: string): string | undefined {
+  if (!boardReviewOn(board, item, stageId)) return undefined
+  const { outputs, sentBack, movedBack, review } = boardStageRecord(item, stageId)
+  if (outputs.length) return 'It has outputs or notes, so finish it instead and its reviewer sees them.'
+  if (sentBack.length || movedBack) return 'It was sent back, or the item was moved back to it: do the work, then finish it.'
+  if (review) return 'The user asked to review it on this item, so finish it instead.'
+  return nextBoardStage(board, { ...item, stageId }) ? undefined : 'It’s the item’s last stage, so finish it instead: a skip would close the item unreviewed.'
+}
+
 export function setBoardStageReview(step: BoardStep, command: Command<'set_review'>): BoardRuling {
   return withOpenItem(step, command.itemNumber, (item) => {
     const refusal = unusedStageRefusal(step, item, command.stageId)
     if (refusal) return refusal
-    const action = `Review before next stage ${command.review ? 'on' : 'off'} for ${boardStageName(step.board, command.stageId)}`
+    const action = `Turned approval ${command.review ? 'on' : 'off'} for ${boardStageName(step.board, command.stageId)}`
     return itemApplied(step, patchStageRecord(item, command.stageId, { review: command.review }), [historyLine(step, item, action)])
   })
 }
 
-function finishStage(step: BoardStep, item: BoardItem, outputs: readonly BoardOutputDraft[]): BoardRuling {
+function finishStage(step: BoardStep, item: BoardItem, outputs: readonly BoardOutputDraft[], asked = false): BoardRuling {
   if (item.status === 'in_review') return refuseBoard('waiting_for_review')
   const record = boardStageRecord(item, item.stageId)
   if (record.outputs.length + outputs.length === 0) return refuseBoard('needs_output')
   const refused = boardOutputsRefusal(record.outputs.length, outputs)
   if (refused) return { refused }
   const { actor, context, board } = step
-  const finishedPatch = { finishedBy: actor, finishedAt: context.at, approvedBy: undefined }
+  const finishedPatch = { ...UNFINISHED, finishedBy: actor, finishedAt: context.at, asked: asked || undefined }
   const finished = patchStageRecord(addOutputsToStage(step, item, item.stageId, outputs), item.stageId, finishedPatch)
-  const next = boardReviewOn(board, item, item.stageId)
+  const next = asked || boardReviewOn(board, item, item.stageId)
     ? { ...finished, status: 'in_review' as const, ...BOARD_UNBLOCKED }
     : advanceBoardItem(board, finished, context.at)
-  return itemApplied(step, next, [historyLine(step, item, `Finished ${boardStageName(board, item.stageId)}`)])
+  const action = `${asked ? 'Asked for approval of' : 'Finished'} ${boardStageName(board, item.stageId)}`
+  return itemApplied(step, next, [historyLine(step, item, action)])
 }
 
 function moveBack(step: BoardStep, item: BoardItem, stageId: string): BoardRuling {
-  const cleared = { skipped: undefined, finishedBy: undefined, finishedAt: undefined, approvedBy: undefined }
+  const cleared = { ...UNFINISHED, skipped: undefined, movedBack: true }
   const reopened = { ...patchStageRecord(item, stageId, cleared), stageId, status: 'in_progress' as const, ...BOARD_UNBLOCKED }
   return itemApplied(step, reopened, [historyLine(step, item, `Moved back to ${boardStageName(step.board, stageId)}`)])
 }
 
 function unfinishedFrom(step: BoardStep, item: BoardItem, stageId: string): BoardItem {
   const again = step.board.stages.slice(boardStageIndex(step.board, stageId)).filter(({ id }) => item.stages[id])
-  const unfinished = { finishedBy: undefined, finishedAt: undefined, approvedBy: undefined }
-  return again.reduce((next, { id }) => patchStageRecord(next, id, unfinished), item)
+  return again.reduce((next, { id }) => patchStageRecord(next, id, UNFINISHED), item)
 }
 
 function moveForward(step: BoardStep, item: BoardItem, command: Command<'move'>): BoardRuling {

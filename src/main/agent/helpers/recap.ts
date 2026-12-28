@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { query, type PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { tmpdir } from 'os'
 import type { RecapMode } from '@shared/protocol'
 import type { HelperRun } from '../../ports/provider-port'
 import { resolveClaudeBinary, sdkSpawnEnv } from '../env'
+import { startClaude } from '../start-claude'
 import { logger } from '../../platform/logger'
 import { resultIndicatesFailure, type SdkMessage, type SdkResultFrame } from '../messages'
 import recapYaml from '../../prompts/recap.yaml'
@@ -50,7 +51,7 @@ export async function recapChanges(
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), 30000)
   try {
-    const handle = query({
+    const handle = await startClaude({
       prompt: buildRecapPrompt(input),
       options: {
         cwd: tmpdir(),

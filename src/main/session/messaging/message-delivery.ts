@@ -19,6 +19,7 @@ import type { SteerPush } from '../turn/turn-dispatch'
 import type { RecoveredSteer } from '../turn/turn-events'
 import type { OwnQueued, QueuedMessage, UnifiedQueue } from './message-queue'
 import type { UnavailableCheck } from './engine-unavailable'
+import { boardReviewImages } from './board-review-delivery'
 import { SteerOrigins } from './steer-origins'
 import type { PeerLoopGuard } from './peer-loop-guard'
 import { FAMILY_REPLY_HINT, buildBoardReviewPrompt, buildInjectPrompt, buildReportPrompt } from '../../transcript'
@@ -51,9 +52,10 @@ function injectPrompt(m: InjectedMessage, { fromParent, loopHint, delivery }: Pr
 
 function injectedMeta(
   m: InjectedMessage,
-  delivery: InboundDelivery | undefined
-): { title?: string; needsResponse?: boolean; nest?: UserNest; delivery?: InboundDelivery; board?: BoardReviewNote } {
-  if (m.board) return { board: m.board }
+  delivery: InboundDelivery | undefined,
+  images?: PromptImage[]
+): { title?: string; needsResponse?: boolean; nest?: UserNest; delivery?: InboundDelivery; board?: BoardReviewNote; images?: PromptImage[] } {
+  if (m.board) return { board: m.board, ...(images ? { images } : {}) }
   return {
     ...(m.title ? { title: m.title } : {}),
     ...(m.needsResponse !== undefined ? { needsResponse: m.needsResponse } : {}),
@@ -89,7 +91,7 @@ export interface DeliveryHost {
   unavailable: UnavailableCheck
 }
 
-type MessageDeliveryPorts = Pick<Ports, 'sessionStore'>
+type MessageDeliveryPorts = Pick<Ports, 'sessionStore' | 'boards'>
 
 export interface MessageDeliveryDeps {
   emit: (event: AgentEvent) => void
@@ -120,17 +122,18 @@ export class MessageDelivery {
     const restore = (): void => this.queue.restoreInbound(targetId, msg)
     if (unavailable) return this.park(targetId, unavailable, restore)
     const clientMsgId = randomUUID()
-    this.emit({ type: 'message.injected', sessionId: targetId, from: msg.from, body: msg.text, ...injectedMeta(msg, undefined), clientMsgId })
+    const images = boardReviewImages(this.ports, msg)
+    this.emit({ type: 'message.injected', sessionId: targetId, from: msg.from, body: msg.text, ...injectedMeta(msg, undefined, images), clientMsgId })
     try {
-      return this.startTurn(targetId, msg, this.promptFor(targetId, msg, undefined))
+      return this.startTurn(targetId, msg, this.promptFor(targetId, msg, undefined), images)
     } catch (err) {
       return this.takeBack(targetId, clientMsgId, err, restore)
     }
   }
 
-  private startTurn(sessionId: string, msg: InjectedMessage, prompt: string): Carried {
+  private startTurn(sessionId: string, msg: InjectedMessage, prompt: string, images: PromptImage[] | undefined): Carried {
     this.loop.onPeerDelivered(sessionId, msg.hopsSinceUser, false)
-    this.host.runTurn(sessionId, prompt, {})
+    this.host.runTurn(sessionId, prompt, {}, images)
     this.host.mirrorPrompt(sessionId, prompt, [msg.sendId])
     return { as: 'started' }
   }
@@ -207,12 +210,13 @@ export class MessageDelivery {
     const restore = (): void => this.queue.restoreInbound(sessionId, msg)
     const steering = liveSteering(this.host, sessionId)
     const delivery = steering ? 'steered' : ownTurnWord
+    const images = boardReviewImages(this.ports, msg)
     this.emit({
       type: 'message.injected',
       sessionId,
       from: msg.from,
       body: msg.text,
-      ...injectedMeta(msg, delivery),
+      ...injectedMeta(msg, delivery, images),
       ...(steering ? { steer: true } : {}),
       clientMsgId
     })
@@ -221,7 +225,7 @@ export class MessageDelivery {
       this.loop.onPeerDelivered(sessionId, msg.hopsSinceUser, true)
       this.origins.record(sessionId, clientMsgId, { kind: 'inbound', msg })
       try {
-        await this.host.pushSteer(steering, { sessionId, prompt, clientMsgId })
+        await this.host.pushSteer(steering, { sessionId, prompt, images, clientMsgId })
         this.host.mirrorPrompt(sessionId, prompt, [msg.sendId, clientMsgId])
         return { as: 'steered' }
       } catch (e) {
@@ -237,17 +241,25 @@ export class MessageDelivery {
       }
     }
     try {
-      return this.startTurn(sessionId, msg, steering ? this.promptFor(sessionId, msg, ownTurnWord) : prompt)
+      return this.startTurn(sessionId, msg, steering ? this.promptFor(sessionId, msg, ownTurnWord) : prompt, images)
     } catch (err) {
       return this.takeBack(sessionId, clientMsgId, err, restore)
     }
+  }
+
+  public steerSent(sessionId: string, steer: RecoveredSteer): void {
+    this.origins.recordFresh(sessionId, steer)
+  }
+
+  public steerFolded(sessionId: string, clientMsgId: string): void {
+    this.origins.dropFresh(sessionId, clientMsgId)
   }
 
   public parkRecovered(sessionId: string, steer: RecoveredSteer): void {
     const origin = this.origins.take(sessionId, steer.clientMsgId)
     if (origin?.kind === 'inbound') return this.queue.restoreInbound(sessionId, origin.msg)
     if (origin?.kind === 'own') return this.queue.restoreOwn(sessionId, origin.item)
-    const { clientMsgId, text, images, files, pageNotes, mention } = steer
+    const { clientMsgId, text, images, files, pageNotes, mention } = origin?.steer ?? steer
     this.queue.enqueueOwn(sessionId, {
       clientMsgId,
       text,

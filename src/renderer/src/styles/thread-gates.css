@@ -160,6 +160,17 @@
   color: var(--text-2);
   font-weight: var(--fw-medium);
 }
+.perm-note.tells {
+  align-items: flex-start;
+  color: var(--text-2);
+}
+.perm-note.tells svg {
+  margin-top: 0.2em;
+  stroke: var(--text-2);
+}
+.perm-note.tells .pn-t b {
+  color: var(--text);
+}
 .sys-note {
   display: flex;
   align-items: center;

@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import type { ThreadItem } from '../../../store/types'
 import { decodeImageSlots, decodePastes, decodeQuotes, imageSlotsAt, quoted } from '../../lib/user-wire'
 
 export type UserToken =
-  | { k: 'image'; src: string; name: string; size?: number | undefined }
+  | { k: 'image'; src: string; name: string; size?: number | undefined; path?: string | undefined }
   | { k: 'paste'; text: string }
   | { k: 'quote'; text: string }
 
@@ -22,10 +23,12 @@ export const unmask = (masked: string, literals: readonly string[]): string =>
 const PASTE_FOLD_LINES = 24
 const NAMED = /\.\w+$/
 
+type PastedFiles = Pick<Extract<ThreadItem, { role: 'user' }>, 'pastedSizes' | 'pastedPaths'>
+
 export function foldTokens(
   text: string,
   images: string[],
-  sizes: Record<string, number> = {}
+  { pastedSizes: sizes = {}, pastedPaths: paths = {} }: PastedFiles = {}
 ): { text: string; tokens: UserToken[] } {
   const tokens: UserToken[] = []
   const take = (t: UserToken): string => tokenAt(tokens.push(t) - 1)
@@ -39,7 +42,7 @@ export function foldTokens(
   const out = decodeImageSlots(cited, (slot, at, written) => {
     const src = paired.get(at)
     const name = NAMED.test(slot) ? slot : 'image'
-    return src ? take({ k: 'image', src, name, size: sizes[slot] }) : written
+    return src ? take({ k: 'image', src, name, size: sizes[slot], path: paths[slot] }) : written
   })
   return { text: out, tokens }
 }

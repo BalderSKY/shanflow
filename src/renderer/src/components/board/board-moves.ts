@@ -2,8 +2,7 @@
 import type { Board, BoardCommand, BoardItem, BoardRefusalReason, BoardStage } from '@shared/protocol'
 import { BOARD_USER } from '@shared/board/board-defaults'
 import { previewBoardMove } from '@shared/board/board-preview'
-import { boardReviewOn, boardStageIndex, boardStageName, boardStagesForItem, boardTopicById, boardTopicOf, nextBoardStage } from '@shared/board/board-read'
-import type { BoardShape } from './board-cards'
+import { boardStageIndex, boardStageName, boardStagesForItem, boardTopicById, boardTopicOf, nextBoardStage } from '@shared/board/board-read'
 
 export type BoardDrop =
   | { kind: 'reorder' }
@@ -16,7 +15,7 @@ export function boardDropAt(board: Board, item: BoardItem, toStageId: string): B
   if (item.stageId === toStageId) return { kind: 'reorder' }
   const preview = previewBoardMove(board, BOARD_USER, item.number, toStageId)
   if (preview === 'ok') return { kind: 'move', back: boardStageIndex(board, toStageId) < boardStageIndex(board, item.stageId) }
-  if (preview === 'needs_outputs') return { kind: 'finish' }
+  if (preview === 'needs_outputs' || (preview === 'approves' && item.status !== 'in_review')) return { kind: 'finish' }
   if (preview === 'approves') return { kind: 'approves', stageName: boardStageName(board, item.stageId) }
   return { kind: 'refused', reason: preview.refused }
 }
@@ -30,7 +29,6 @@ export const samePlace = (a: BoardPlace | null, b: BoardPlace): boolean => a?.st
 
 export interface BoardRowDrop {
   readonly stage: BoardDrop
-  readonly approves: boolean
   readonly topic: { readonly to: string } | { readonly from: string } | null
 }
 
@@ -41,10 +39,9 @@ export function boardTopicCommand(item: BoardItem, topicId: string | null | unde
 
 export function boardRowDrop(board: Board, item: BoardItem, { stageId, topicId }: BoardPlace): BoardRowDrop {
   const stage = boardDropAt(board, item, stageId)
-  const approves = stage.kind === 'approves' || (stage.kind === 'finish' && boardReviewOn(board, item, item.stageId))
-  if (!boardTopicCommand(item, topicId)) return { stage, approves, topic: null }
+  if (!boardTopicCommand(item, topicId)) return { stage, topic: null }
   const to = boardTopicById(board, topicId)
-  return { stage, approves, topic: to ? { to: to.name } : { from: boardTopicOf(board, item)!.name } }
+  return { stage, topic: to ? { to: to.name } : { from: boardTopicOf(board, item)!.name } }
 }
 
 export const boardDropLights = ({ stage, topic }: BoardRowDrop): boolean => stage.kind !== 'refused' && (stage.kind !== 'reorder' || !!topic)
@@ -94,13 +91,7 @@ export function boardCardKey(key: string, alt: boolean): BoardCardKey | null {
 
 const backward = (dir: BoardFocusDir): boolean => dir === 'up' || dir === 'left'
 
-function listTarget(groups: readonly (readonly number[])[], current: number, dir: BoardFocusDir): number | null {
-  const flat = groups.flat()
-  const at = flat.indexOf(current)
-  return flat[at + (backward(dir) ? -1 : 1)] ?? null
-}
-
-function columnTarget(groups: readonly (readonly number[])[], current: number, dir: BoardFocusDir): number | null {
+export function boardColumnTarget(groups: readonly (readonly number[])[], current: number, dir: BoardFocusDir): number | null {
   const col = groups.findIndex((g) => g.includes(current))
   const row = groups[col]!.indexOf(current)
   const step = backward(dir) ? -1 : 1
@@ -110,13 +101,4 @@ function columnTarget(groups: readonly (readonly number[])[], current: number, d
     if (g.length) return g[Math.min(row, g.length - 1)]!
   }
   return null
-}
-
-export function boardFocusTarget(
-  groups: readonly (readonly number[])[],
-  current: number,
-  dir: BoardFocusDir,
-  shape: BoardShape
-): number | null {
-  return shape === 'list' ? listTarget(groups, current, dir) : columnTarget(groups, current, dir)
 }

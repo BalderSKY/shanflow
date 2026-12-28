@@ -11,6 +11,11 @@ export function buildAttachedFilesMarker(paths: string[]): string {
 export const unnamedFiles = (text: string, names: string[]): string[] =>
   names.filter((n) => !text.includes(`[${n}]`))
 
+export function pastedPaths(text: string, files: readonly { name: string; path?: string | undefined }[]): Record<string, string> | undefined {
+  const named = files.flatMap((f) => (f.path && text.includes(`[${f.name}]`) ? [[f.name, f.path] as const] : []))
+  return named.length ? Object.fromEntries(named) : undefined
+}
+
 export function parseAttachedFilesMarker(text: string): { paths: string[]; strippedText: string } {
   const open = text.lastIndexOf(OPEN)
   if (open === -1) return { paths: [], strippedText: text }

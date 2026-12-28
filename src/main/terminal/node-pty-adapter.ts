@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { execFile } from 'child_process'
+import { existsSync } from 'fs'
 import type { Pty, PtyProcess } from '../ports'
 import { logger } from '../platform/logger'
 import { shellName, terminalEnv, userShell } from '../platform/user-shell'
 import { ShellIntegration } from './shell-integration/shell-integration'
+import { FolderMissingError } from './start-failure'
 
 const plog = logger('terminal/node-pty')
 
@@ -50,6 +52,7 @@ export interface NodePtyOptions {
   load?: PtyLoader
   platform?: NodeJS.Platform
   run?: RunCommand
+  folderExists?: (path: string) => boolean
   integrationDir?: string
 }
 
@@ -57,6 +60,7 @@ export function createNodePtyAdapter({
   load = () => require('node-pty'),
   platform = process.platform,
   run = runPs,
+  folderExists = existsSync,
   integrationDir
 }: NodePtyOptions = {}): Pty {
   const integration = integrationDir === undefined ? undefined : new ShellIntegration(integrationDir)
@@ -72,6 +76,7 @@ export function createNodePtyAdapter({
   return {
     available: loaded !== null,
     spawn(opts): PtyProcess {
+      if (!folderExists(opts.cwd)) throw new FolderMissingError(opts.cwd)
       const env = terminalEnv(opts.command?.env ?? process.env, platform)
       const plain = { ...userShell(platform), env }
       const shell = opts.command ? { ...opts.command, env } : (integration?.launch(plain) ?? plain)

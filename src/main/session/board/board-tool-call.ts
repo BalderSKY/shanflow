@@ -10,6 +10,7 @@ export interface BoardCaller {
   sessionId: string
   actor: BoardActor
   projectSessions(): Session[]
+  submitted(itemNumber: number): void
 }
 
 export const boardStageIdOf = (board: Board, name: string): string =>

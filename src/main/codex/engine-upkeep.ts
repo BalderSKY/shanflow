@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { logger } from '../platform/logger'
 import { ActiveTurns } from './active-turns'
 import { BackgroundCommands } from './background-commands'
 import type { CommandLedger, ReapTarget } from './command-ledger'
@@ -12,7 +13,9 @@ import type { RunRegistry } from './run-registry'
 import type { ServerNotification } from './server/protocol/ServerNotification'
 import type { ServerExit } from './server/supervisor'
 import { endByArchive } from './stop'
+import { uncollectedCommands } from './uncollected-commands'
 
+const log = logger('codex/upkeep')
 const KILL_WAIT_MS = 3_000
 
 export type UpkeepParts = IdleShutdownParts &
@@ -33,7 +36,9 @@ export class EngineUpkeep {
       sinkOf: (id) => parts.registry.sinkOf(id),
       endAlone: (t) => this.endOne(t),
       endAll: (threadId, sessionId) => this.endByArchive([threadId], sessionId),
-      turnLive: (id) => parts.registry.running(id) || this.activeTurns.of(id) !== undefined
+      turnLive: (id) => parts.registry.running(id) || this.activeTurns.of(id) !== undefined,
+      engaged: (id) => parts.registry.engaged(id) || this.activeTurns.of(id) !== undefined,
+      uncollected: (id) => this.uncollected(id)
     })
     parts.registry.watch({ bound: (id) => this.threads.bound(id), released: (id) => this.threads.released(id), settled: () => this.settled() })
   }
@@ -60,9 +65,24 @@ export class EngineUpkeep {
 
   public cancelRecycle(): void { this.recyclePending = false }
 
+  public endAll(serverPid: number): Promise<void> {
+    this.background.quiet()
+    return this.parts.reaper.endAll(serverPid)
+  }
+
   private settled(): void {
     this.touch()
+    this.background.flush()
     this.recycleIfIdle()
+  }
+
+  private async uncollected(threadId: string): Promise<ReadonlySet<string>> {
+    const server = this.parts.supervisor.current()
+    if (!server) return new Set()
+    return uncollectedCommands(server.rpc, threadId).catch((err: unknown) => {
+      log.warn(`no record of the commands ${threadId} read: ${err instanceof Error ? err.message : String(err)}`)
+      return new Set<string>()
+    })
   }
 
   private async endOne(target: ReapTarget): Promise<boolean> {

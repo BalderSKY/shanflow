@@ -29,11 +29,12 @@ interface SmallFormProps {
   head: string
   submit: string
   ready?: boolean | undefined
+  aside?: ReactNode
   children: ReactNode
   onSubmit: () => void
 }
 
-export function BoardSmallForm({ at, head, submit, ready = true, children, onSubmit }: SmallFormProps) {
+export function BoardSmallForm({ at, head, submit, ready = true, aside, children, onSubmit }: SmallFormProps) {
   const t = useT()
   const close = useCloseBoardForm()
   return (
@@ -47,6 +48,7 @@ export function BoardSmallForm({ at, head, submit, ready = true, children, onSub
         <div className="h">{head}</div>
         {children}
         <div className="row">
+          {aside}
           <span className="gap" />
           <Button onClick={close}>{t('common.cancel')}</Button>
           <Button variant="primary" submit disabled={!ready}>

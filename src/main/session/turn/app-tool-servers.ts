@@ -21,6 +21,8 @@ import type { RunCallbackParts } from './run-callbacks'
 import { ScheduleCoreRef } from '../schedule/schedule-core'
 import { scheduleToolServer } from '../schedule/schedule-tools'
 import { boardToolServer } from '../board/board-tools'
+import { BoardWaits } from '../board/board-waits'
+import { sessionMapToolServer } from '../session-map/map-tools'
 import { codeReviewToolServer } from './code-review-tool'
 import { nextStepToolServer } from './next-step-tool'
 import { planToolServer } from './plan-tool'
@@ -30,7 +32,7 @@ const NO_RECORDS = { list: () => [] }
 import type { TurnGates, TurnSeams } from './turn-seams'
 
 export function appToolServers(
-  seams: Pick<TurnSeams, 'messaging' | 'gates' | 'schedules'> & Partial<Pick<TurnSeams, 'emit' | 'events' | 'stopTurn' | 'status' | 'board'>>,
+  seams: Pick<TurnSeams, 'messaging' | 'gates' | 'schedules'> & Partial<Pick<TurnSeams, 'emit' | 'events' | 'stopTurn' | 'status' | 'board' | 'sessionMap'>>,
   ports: Pick<Ports, 'browser' | 'terminals' | 'bashRules' | 'sessionStore' | 'projectStore' | 'transcripts' | 'nestRecords'> &
     Partial<Pick<Ports, 'diagramValidator' | 'computer' | 'computerHost' | 'chromeExtension' | 'settings' | 'usage'>>,
   config: Pick<TurnConfigResolver, 'effectiveOptions' | 'onClaudeInChrome'>,
@@ -46,9 +48,12 @@ export function appToolServers(
   })
   const replies = readReplyToolServer({ sessions: ports.sessionStore, transcripts: ports.transcripts, records: ports.nestRecords ?? NO_RECORDS })
   const stops = stopServer(seams, ports)
+  const waits = seams.board && new BoardWaits(seams.board)
+  seams.events?.on('turnEnded', (id) => waits?.endTurn(id))
+  seams.events?.on('runDetached', (id) => waits?.endTurn(id))
   const own = [
     schedules,
-    nextStepToolServer(),
+    nextStepToolServer(waits),
     planToolServer(),
     ...(agents.crossAgents ? [crossAgentToolServer(agents.crossAgents)] : []),
     replies,
@@ -79,6 +84,7 @@ export function appToolServers(
     ports.terminals &&
     terminalToolServer(ports.terminals, {
       modeOf,
+      isReview: (id) => session(id)?.readOnly === 'review',
       projectOf: (id) => session(id)?.projectPath,
       rootOf: (id) => terminalHome(ports.sessionStore, id)?.cwd,
       askTerminal: terminalCard(seams.gates, session),
@@ -89,8 +95,9 @@ export function appToolServers(
   const titleOf = (id: string): string => session(id)?.title ?? 'another conversation'
   const computer = computerServer(seams, ports, { titleOf, engineOf, modeOf })
   const chrome = chromeServer(seams, ports, config, { titleOf, modeOf })
-  const board = seams.board && boardToolServer({ core: seams.board, sessions: ports.sessionStore })
-  return [bus, ...[browser, terminals, diagram, computer, chrome, board].filter((server): server is AppToolServer => !!server)]
+  const board = seams.board && boardToolServer({ core: seams.board, waits, sessions: ports.sessionStore })
+  const sessionMap = seams.sessionMap && sessionMapToolServer({ core: seams.sessionMap, sessions: ports.sessionStore })
+  return [bus, ...[browser, terminals, diagram, computer, chrome, board, sessionMap].filter((server): server is AppToolServer => !!server)]
 }
 
 function computerServer(

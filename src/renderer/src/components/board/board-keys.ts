@@ -6,85 +6,102 @@ import type { MenuPos } from '../sidebar/RailMenu'
 import { isMenuKey } from '../sidebar/row-keys'
 import { assertNever } from '../lib/assertNever'
 import { formAt, moveBoardCard } from './board-act'
-import type { BoardShape, BoardStageGroup } from './board-cards'
+import type { BoardFilter } from './board-filter'
 import type { BoardSurface } from './board-host'
-import { boardCardKey, boardFocusTarget, boardPriorityCommand, boardStageStep, type BoardCardKey, type BoardFocusDir } from './board-moves'
-
-function focusCard(root: HTMLElement, itemNumber: number | null): void {
-  if (itemNumber !== null) root.querySelector<HTMLElement>(`.bd-card[data-n="${itemNumber}"]`)?.focus()
-}
+import { boardCardKey, boardColumnTarget, boardPriorityCommand, boardStageStep, type BoardCardKey, type BoardFocusDir } from './board-moves'
+import type { BoardRow, BoardShown } from './board-rows'
+import { boardTree } from './board-tree'
 
 export interface BoardKeyScope {
   readonly surface: BoardSurface
   readonly board: Board
-  readonly rows: readonly BoardStageGroup[][]
-  readonly finished: readonly BoardItem[]
-  readonly shape: BoardShape
-}
-
-const cardOf = (e: React.KeyboardEvent): HTMLElement | null => (e.target as HTMLElement).closest<HTMLElement>('.bd-card[data-n]')
-
-export function onBoardAreaKey(e: React.KeyboardEvent<HTMLElement>, s: BoardSurface, done: boolean, openMenu: (itemNumber: number, pos: MenuPos) => void): void {
-  const card = cardOf(e)
-  if (e.defaultPrevented || isComposing(e.nativeEvent) || !card) return
-  const itemNumber = Number(card.dataset['n'])
-  if (isMenuKey(e)) {
-    e.preventDefault()
-    const r = card.getBoundingClientRect()
-    return openMenu(itemNumber, { x: r.left + 16, y: r.bottom - 4, fromKeyboard: true })
-  }
-  const key = done && !e.altKey && boardCardKey(e.key, false)
-  if (!key || (key.kind === 'focus' && (key.dir === 'left' || key.dir === 'right'))) return
-  e.preventDefault()
-  if (key.kind === 'open') return s.openBoardItem(itemNumber)
-  const cards = [...e.currentTarget.querySelectorAll<HTMLElement>('.bd-card[data-n]')]
-  cards[cards.indexOf(card) + (key.kind === 'focus' && key.dir === 'up' ? -1 : 1)]?.focus()
-}
-
-function cardKeyFor(e: React.KeyboardEvent, item: BoardItem): BoardCardKey | null {
-  const key = boardCardKey(e.key, e.altKey)
-  const moves = key?.kind === 'priority' || key?.kind === 'stage'
-  return item.closed && moves ? null : key
+  readonly filter: BoardFilter
+  readonly shown: BoardShown | undefined
+  readonly open: (itemNumber: number) => void
+  readonly openMenu: (itemNumber: number, pos: MenuPos) => void
 }
 
 const numbersOf = (items: readonly BoardItem[]): number[] => items.map((i) => i.number)
 
-const rowOf = (rows: readonly BoardStageGroup[][], item: BoardItem): BoardStageGroup[] =>
-  rows.find((r) => r.some((g) => g.items.includes(item))) ?? rows[0]!
+const rowOf = ({ rows }: BoardShown, item: BoardItem): BoardRow | undefined => rows.find((r) => r.groups.some((g) => g.items.includes(item)))
 
-function focusColumns({ rows, finished }: BoardKeyScope, item: BoardItem, dir: BoardFocusDir): number[][] {
+function columnTarget(shown: BoardShown, item: BoardItem, dir: BoardFocusDir): number | null {
   const across = dir === 'left' || dir === 'right'
-  const stages = across ? rowOf(rows, item).map((g) => g.items) : rows[0]!.map((_, at) => rows.flatMap((r) => r[at]!.items))
-  return [...stages, finished].map(numbersOf)
+  const rows = shown.rows.filter((r) => !r.folded)
+  const stages = across ? rowOf(shown, item)!.groups.map((g) => g.items) : shown.stages.map((_, at) => rows.flatMap((r) => r.groups[at]!.items))
+  return boardColumnTarget(stages.map(numbersOf), item.number, dir)
 }
 
-export function onBoardCardKey(e: React.KeyboardEvent<HTMLElement>, scope: BoardKeyScope): void {
-  const { surface: s, board, rows, shape } = scope
-  if (e.defaultPrevented || isComposing(e.nativeEvent) || e.metaKey || e.ctrlKey) return
-  const card = cardOf(e)
-  if (!card) return
-  const itemNumber = Number(card.dataset['n'])
+function moveInList(area: HTMLElement, from: HTMLElement, dir: BoardFocusDir): void {
+  if (dir === 'left') return from.closest('.bd-group')?.querySelector<HTMLElement>('button.bd-ghead')?.focus()
+  const stops = [...area.querySelectorAll<HTMLElement>('.bd-entry[data-n], button.bd-ghead')]
+  stops[stops.indexOf(from) + (dir === 'up' ? -1 : 1)]?.focus()
+}
+
+function moveFocus(e: React.KeyboardEvent<HTMLElement>, { shown }: BoardKeyScope, item: BoardItem, dir: BoardFocusDir): void {
+  if (shown && !item.closed) {
+    const to = columnTarget(shown, item, dir)
+    if (to !== null) e.currentTarget.querySelector<HTMLElement>(`.bd-entry[data-n="${to}"]`)?.focus()
+    return
+  }
+  moveInList(e.currentTarget, (e.target as HTMLElement).closest<HTMLElement>('.bd-entry')!, dir)
+}
+
+function peersOf({ board, shown, filter }: BoardKeyScope, item: BoardItem): BoardItem[] {
+  if (shown) return rowOf(shown, item)!.groups.find((g) => g.stage.id === item.stageId)!.items
+  const group = boardTree(board, filter).groups.find((g) => g.items.includes(item))!
+  return group.items.filter((i) => i.stageId === item.stageId)
+}
+
+const onlyInColumns = (key: BoardCardKey): boolean => key.kind === 'stage' || (key.kind === 'focus' && key.dir === 'right')
+
+function keyFor(e: React.KeyboardEvent, item: BoardItem, inColumns: boolean): BoardCardKey | null {
+  const key = boardCardKey(e.key, e.altKey)
+  if (!key || (onlyInColumns(key) && !inColumns)) return null
+  return item.closed && (key.kind === 'priority' || key.kind === 'stage') ? null : key
+}
+
+function onHeadKey(e: React.KeyboardEvent<HTMLElement>, head: HTMLElement): void {
+  if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey) return
+  e.preventDefault()
+  moveInList(e.currentTarget, head, e.key === 'ArrowUp' ? 'up' : 'down')
+}
+
+function onEntryKey(e: React.KeyboardEvent<HTMLElement>, scope: BoardKeyScope, entry: HTMLElement): void {
+  const { surface: s, board, shown } = scope
+  const itemNumber = Number(entry.dataset['n'])
   const item = boardItemByNumber(board, itemNumber)!
-  const key = cardKeyFor(e, item)
+  if (isMenuKey(e)) {
+    e.preventDefault()
+    const r = entry.getBoundingClientRect()
+    return scope.openMenu(itemNumber, { x: r.left + 16, y: r.bottom - 4, fromKeyboard: true })
+  }
+  const key = keyFor(e, item, !!shown && !item.closed)
   if (!key) return
   e.preventDefault()
   switch (key.kind) {
     case 'open':
-      return s.openBoardItem(itemNumber)
+      return scope.open(itemNumber)
     case 'focus':
-      return focusCard(e.currentTarget, boardFocusTarget(focusColumns(scope, item, key.dir), itemNumber, key.dir, shape))
+      return moveFocus(e, scope, item, key.dir)
     case 'priority': {
-      const shown = rowOf(rows, item).find((g) => g.stage.id === item.stageId)!.items
-      const command = boardPriorityCommand(shown, itemNumber, key.dir, boardItemsByStage(board)[item.stageId])
+      const command = boardPriorityCommand(peersOf(scope, item), itemNumber, key.dir, boardItemsByStage(board)[item.stageId])
       if (command) void s.actOnBoard(command)
       return
     }
     case 'stage': {
       const to = boardStageStep(board, item, key.dir)
-      if (to) moveBoardCard(s, board, item, { stageId: to.id, at: formAt(card, true) })
+      if (to) moveBoardCard(s, board, item, { stageId: to.id, at: formAt(entry, true) })
       return
     }
     default:
       return assertNever(key)
   }
+}
+
+export function onBoardKey(e: React.KeyboardEvent<HTMLElement>, scope: BoardKeyScope): void {
+  if (e.defaultPrevented || isComposing(e.nativeEvent) || e.metaKey || e.ctrlKey) return
+  const stop = (e.target as HTMLElement).closest<HTMLElement>('.bd-entry[data-n], button.bd-ghead')
+  if (stop?.matches('.bd-ghead')) onHeadKey(e, stop)
+  else if (stop) onEntryKey(e, scope, stop)
 }

@@ -9,6 +9,7 @@ export interface Change {
   kind: ChangeKind
   del: { o: number; text: string }[]
   add: { n: number; text: string }[]
+  oldAt: number
   newAt: number
 }
 
@@ -36,6 +37,7 @@ export function segmentDiff(lines: DiffLine[]): { segs: Seg[]; scopes: Map<numbe
       kind: kindOf(dels.length, adds.length),
       del: dels,
       add: adds,
+      oldAt: dels[0]?.o ?? lastOld + 1,
       newAt: adds[0]?.n ?? lastNew + 1
     }
     changes.push(c)

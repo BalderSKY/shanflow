@@ -14,6 +14,7 @@ import { imageViewCard, imageViewCompletion } from './image-view-cards'
 import { imageParts, textParts } from './mcp/mcp-content'
 import { computerCard, isTerminalCall, terminalCard } from './mcp/terminal-cards'
 import { persistedOutput } from './persisted-output'
+import { actionsOf, unwrapShell } from './shell-wrap'
 import { dropUnknown, isKnownItem } from './server/known-wire'
 import type { CommandAction } from './server/protocol/v2/CommandAction'
 import type { FileUpdateChange } from './server/protocol/v2/FileUpdateChange'
@@ -86,21 +87,6 @@ function unknownStatus(kind: string, status: unknown): ActionStatus {
   return 'running'
 }
 
-const SHELL_WRAPPER = /^(?:\S*\/)?(?:bash|zsh|sh)\s+-l?c\s+(.+)$/s
-const SHELL_WORD = /^(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+$/s
-const WORD_PART = /'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)|([^\s'"\\]+)/gs
-
-export function unwrapShell(command: string): string {
-  const script = SHELL_WRAPPER.exec(command.trim())?.[1]
-  if (script === undefined || !SHELL_WORD.test(script)) return command
-  return [...script.matchAll(WORD_PART)].map(wordPart).join('')
-}
-
-function wordPart(m: RegExpMatchArray): string {
-  if (m[2] !== undefined) return m[2].replace(/\\(["\\$`])/g, '$1')
-  return m[1] ?? m[3] ?? m[4] ?? ''
-}
-
 const patchCardId = (itemId: string, index: number): string => `${itemId}#${index}`
 
 function commandTool(actions: CommandAction[]): CommandTool {
@@ -111,19 +97,21 @@ function commandTool(actions: CommandAction[]): CommandTool {
 }
 
 function innerCommand(item: CommandItem): string {
-  const only = item.commandActions.length === 1 ? item.commandActions[0] : undefined
+  const actions = actionsOf(item)
+  const only = actions.length === 1 ? actions[0] : undefined
   return only?.command ?? unwrapShell(item.command)
 }
 
 function commandCard(item: CommandItem, cwd: string): ActionCard {
-  const tool = commandTool(item.commandActions)
+  const actions = actionsOf(item)
+  const tool = commandTool(actions)
   const shell = { command: innerCommand(item) }
   return {
     id: item.id,
     kind: classify(tool),
     name: label(tool),
     tool,
-    subtitle: commandSubtitle(tool, item.commandActions, shell.command, cwd),
+    subtitle: commandSubtitle(tool, actions, shell.command, cwd),
     ...cardDetail('Bash', shell),
     destructive: needsConfirm(shellDanger(shell.command)),
     status: 'running',
@@ -216,7 +204,7 @@ function commandCompletion(item: CommandItem): ItemCompletion {
       return { ...base, status: 'error', resultLabel: item.exitCode === null ? 'failed' : `exit ${item.exitCode}` }
     case 'completed':
       if (item.exitCode !== null && item.exitCode !== 0) return { ...base, status: 'error', resultLabel: `exit ${item.exitCode}` }
-      return { ...base, status: 'done', resultLabel: resultLabel(classify(commandTool(item.commandActions)), output) }
+      return { ...base, status: 'done', resultLabel: resultLabel(classify(commandTool(actionsOf(item))), output) }
     default:
       return { ...base, status: unknownStatus('CommandExecutionStatus', item.status) }
   }
@@ -255,6 +243,9 @@ function mcpCompletion(item: McpItem): ItemCompletion {
 }
 
 const relativeTo = (cwd: string, path: string): string => (isAbsolute(path) && cwd ? relative(cwd, path) : path)
+
+export const changedPaths = (change: FileUpdateChange, cwd: string): string[] =>
+  [...new Set([change.path, targetPath(change)])].map((path) => relativeTo(cwd, path))
 
 export function fileDiff(change: FileUpdateChange, cwd: string): FileChange {
   const path = relativeTo(cwd, targetPath(change))

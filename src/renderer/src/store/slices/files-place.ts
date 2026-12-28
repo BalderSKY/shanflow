@@ -23,7 +23,7 @@ export interface FilesPlaceSlice {
   filesFile: FilesFile | null
   filesDir: { rel: string } | null
 
-  browseFile(path: string, line?: number): void
+  browseFile(path: string, line?: number, rendered?: boolean): void
   compareFile(path: string, branch: string): void
   browseFolder(rel: string): void
   closeFilesFile(): void
@@ -58,9 +58,9 @@ export const createFilesPlaceSlice: Slice<FilesPlaceSlice> = (set, get) => ({
   filesFile: null,
   filesDir: null,
 
-  browseFile: (path, line) => {
+  browseFile: (path, line, rendered) => {
     const s = get()
-    const file = { path: resolveAndNote(s, path), line }
+    const file = { path: resolveAndNote(s, path), line, rendered }
     log('browseFile', { at: filesShownAt(s) })
     if (filesShownAt(s) == null) s.summonTool('files')
     set({ filesFile: file, ...(s.glance ? { glance: null } : {}) })

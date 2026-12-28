@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { AgentEvent, GateAnswer, Session, SessionStatus } from '@shared/protocol'
+import type { ActionStatus, AgentEvent, GateAnswer, Session, SessionStatus } from '@shared/protocol'
 import { CARD_KINDS, cardId, EDIT_TOOLS, isCard, phoneCard, type CardEvent } from './phone-card'
 import type { DecidedCard, PhoneSession, SessionNeed } from './wire'
 
@@ -21,6 +21,7 @@ interface Facts {
   tokens?: AgentEvent
   queue?: AgentEvent
   steers: Map<string, AgentEvent | null>
+  runningActions: Set<string>
   decided: { event: CardEvent; answer: GateAnswer; at: number }[]
   sent: { clientMsgId: string; at: number }[]
 }
@@ -47,7 +48,7 @@ export class SessionLedger {
     switch (e.type) {
       case 'status':
         this.facts(e.sessionId).statusEvent = e
-        if (SETTLED.has(e.status) || e.atRest) this.facts(e.sessionId).steers.clear()
+        if (SETTLED.has(e.status) || e.atRest) this.rested(e.sessionId)
         return this.status(e.sessionId, e.status)
       case 'turn.started':
         return this.turnStarted(e)
@@ -69,7 +70,7 @@ export class SessionLedger {
       case 'steer.returned':
         return void this.facts(e.sessionId).steers.set(e.clientMsgId, null)
       default:
-        return
+        return this.action(e)
     }
   }
 
@@ -119,9 +120,31 @@ export class SessionLedger {
     return { decided, sent: (f?.sent ?? []).filter((s) => s.at >= fresh).map((s) => s.clientMsgId) }
   }
 
+  public runningActions(sessionId: string): ReadonlySet<string> {
+    return this.facts(sessionId).runningActions
+  }
+
+  private action(e: AgentEvent): void {
+    if (e.type === 'action.started') this.actionIs(e.sessionId, e.action.id, e.action.status)
+    else if (e.type === 'action.updated') this.actionIs(e.sessionId, e.actionId, e.status)
+    else if (e.type === 'action.dropped') this.facts(e.sessionId).runningActions.delete(e.actionId)
+  }
+
+  private actionIs(sessionId: string, actionId: string, status: ActionStatus): void {
+    const { runningActions } = this.facts(sessionId)
+    if (status === 'running') runningActions.add(actionId)
+    else runningActions.delete(actionId)
+  }
+
+  private rested(sessionId: string): void {
+    const { steers, runningActions } = this.facts(sessionId)
+    steers.clear()
+    runningActions.clear()
+  }
+
   private facts(sessionId: string): Facts {
     let f = this.sessions.get(sessionId)
-    if (!f) this.sessions.set(sessionId, (f = { steers: new Map(), decided: [], sent: [] }))
+    if (!f) this.sessions.set(sessionId, (f = { steers: new Map(), runningActions: new Set(), decided: [], sent: [] }))
     return f
   }
 

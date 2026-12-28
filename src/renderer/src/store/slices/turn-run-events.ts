@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { beginSteerFold, prefersReducedMotion, returnSteer, settleSteerRow } from '../helpers'
+import type { PermissionMode } from '@shared/protocol'
 import { bareCommand } from '@shared/slash-commands'
+import type { State } from '../types'
 import type { EventHandlers } from './kit'
 import { trace } from '../../components/lib/trace'
 import { resolveForecast } from './composer'
@@ -12,6 +14,12 @@ import { afterIdle } from './turn-terminal-events'
 import { keyFoldedSteer } from '../steer-state'
 
 const evlog = trace('event')
+
+function unaskedPatch(s: State, sid: string, mode: PermissionMode): Partial<State> {
+  const items = s.threads[sid] ?? []
+  const last = items.at(-1)
+  return last?.role === 'user' ? { threads: { ...s.threads, [sid]: items.with(-1, { ...last, commandsUnasked: mode }) } } : {}
+}
 
 export const runEvents: EventHandlers<
   'status' | 'turn.started' | 'api.retry' | 'api.requesting' | 'steer.folded' | 'steer.returned'
@@ -33,7 +41,8 @@ export const runEvents: EventHandlers<
     const sid = e.sessionId
     evlog('turn.started', { sid, wake: !!e.wake })
     if (e.wake) appendItem(set, sid, { id: e.turnId, role: 'wake', tasks: e.wake, at: Date.now() })
-    const traits = e.steerTraits
+    const { steerTraits: traits, commandsUnasked } = e
+    if (commandsUnasked) set((s) => unaskedPatch(s, sid, commandsUnasked))
     if (traits) set((s) => ({ steerTraits: { ...s.steerTraits, [sid]: traits } }))
     set((s) => {
       const resolved = resolveForecast(s, sid)
@@ -46,7 +55,7 @@ export const runEvents: EventHandlers<
             runMeta: {
               ...s.runMeta,
               [sid]: {
-                startedAt: Date.now(),
+                startedAt: e.startedAt ?? Date.now(),
                 outChars: 0,
                 tokens: 0
               }

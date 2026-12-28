@@ -12,7 +12,7 @@ const QUEUE_FILE = 'queue.json'
 type Pictures = Pick<OwnQueued, 'images' | 'pageNotes'>
 type StoredRow = QueuedRow & { pictures?: string }
 
-const fileSafe = (id: string): string => id.replace(/[^a-zA-Z0-9_-]/g, '-')
+export const fileSafe = (id: string): string => id.replace(/[^a-zA-Z0-9_-]/g, '-')
 const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export class QueueFileStore implements QueueStore {

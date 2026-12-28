@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { app } from 'electron'
+import { app, protocol } from 'electron'
 import { join } from 'path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import {
@@ -14,12 +14,15 @@ import {
 } from './flavor'
 import { adoptUserDataDir } from './user-data-dir'
 import { capHttpCaches } from './http-cache-cap'
+import { stayBehind } from './hidden-run'
 import { loadDotenv } from './load-dotenv'
-import { loadModule, ptyHelperPath, runPtyHelper } from './pty-helper'
-import { registerDemoScheme } from '../file-viewer/demo-protocol'
+import { answerPtyHelper } from './pty-helper'
+import { projectScheme } from '../browser/electron/project-files'
+import { demoScheme } from '../file-viewer/demo-protocol'
 import { logger } from '../platform/logger'
 
-registerDemoScheme()
+stayBehind()
+protocol.registerSchemesAsPrivileged([demoScheme, projectScheme])
 
 const plog = logger('process')
 process.on('uncaughtException', (err) => plog.error('uncaughtException', err))
@@ -52,9 +55,8 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
   }
 }
 
-const ptyHelper = ptyHelperPath(process.argv)
-if (ptyHelper) runPtyHelper(ptyHelper, loadModule, (code) => app.exit(code))
-else if (!app.requestSingleInstanceLock()) app.exit(0)
+const isPtyHelper = answerPtyHelper(process.argv, process.platform, (code) => app.exit(code))
+if (!isPtyHelper && !app.requestSingleInstanceLock()) app.exit(0)
 
 const applied = loadDotenv(join(app.getPath('userData'), '.env'))
 if (applied.length) console.log(`[bootstrap] .env applied: ${applied.join(', ')}`)

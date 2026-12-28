@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
+import { programPath } from '../platform/program-path'
 import type { StepProcess, StepSpawner, StepSpawnOptions } from './step-process'
 
 const EXIT_GRACE_MS = 1_000
@@ -73,7 +74,7 @@ class NodeStepProcess implements StepProcess {
     const pid = this.child.pid
     if (pid === undefined) return
     if (this.platform === 'win32') {
-      spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).on('error', () =>
+      spawn(programPath('taskkill'), ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).on('error', () =>
         this.child.kill()
       )
     } else if (!this.signalGroup('SIGKILL')) {

@@ -11,22 +11,25 @@ export interface AttentionHost {
   openSession(sessionId: string): void
 }
 
+function moved(set: Set<string>, sessionId: string, belongs: boolean): boolean {
+  if (belongs === set.has(sessionId)) return false
+  if (belongs) set.add(sessionId)
+  else set.delete(sessionId)
+  return true
+}
+
 export class AttentionTracker {
   private readonly waiting = new Set<string>()
+  private readonly noticed = new Set<string>()
 
   public constructor(private readonly host: AttentionHost) {}
 
   public observe(event: AgentEvent): void {
     if (event.type !== 'status') return
-    const waits =
-      event.status === 'awaiting-permission' ||
-      event.status === 'awaiting-input' ||
-      event.status === 'stopped'
-    if (waits === this.waiting.has(event.sessionId)) return
-    if (waits) this.waiting.add(event.sessionId)
-    else this.waiting.delete(event.sessionId)
-    this.host.setBadge(this.waiting.size)
-    if (!waits || this.host.isWindowFocused()) return
+    const waits = event.status === 'awaiting-permission' || event.status === 'awaiting-input'
+    if (moved(this.waiting, event.sessionId, waits)) this.host.setBadge(this.waiting.size)
+    const notable = waits || event.status === 'stopped'
+    if (!moved(this.noticed, event.sessionId, notable) || !notable || this.host.isWindowFocused()) return
     const { t } = mainT()
     const title = this.host.sessionTitle(event.sessionId) ?? t('main.notice.aSession')
     const need: MessageKey =

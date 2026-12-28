@@ -29,7 +29,11 @@ export function sessionToolHandlers(
     },
     removeSessionDir: (sessionId: string, dir: string) =>
       setDirs(sessionId, withoutDir(ctx.sessionStore.getSession(sessionId)!.extraDirs, dir)),
-    pickFolder: pickDir,
+    pickFolder: async () => {
+      const dir = await pickDir()
+      if (dir) ctx.manager.composerReads.folderPicked(dir)
+      return dir
+    },
     exportSession: async (sessionId: string) => {
       const session = ctx.sessionStore.getSession(sessionId)
       if (!session) return null

@@ -36,7 +36,7 @@ export const sendKeys = terminalTool({
   annotations: { title: TITLE.send_keys, openWorldHint: false },
   run: async (call, input) => {
     if (!input.text && !input.keys?.length) throw terminalError.badInput('Give text, keys, or both.')
-    call.gate.refuseInPlan(call)
+    call.gate.refuseReadOnly(call)
     const term = await liveTerminalOf(call, input.terminal_id)
     const bytes = keyBytes(input.text, input.keys)
     if (term.state === 'idle' && bytes.includes('\r')) throw terminalError.atPrompt(term)
@@ -58,7 +58,7 @@ export const openTerminal = terminalTool({
   shape: { name: z.string().optional().describe(PARAM.name), show: z.boolean().optional().describe(PARAM.showOpen) },
   annotations: { title: TITLE.open_terminal, openWorldHint: false },
   run: async (call, input) => {
-    call.gate.refuseInPlan(call)
+    call.gate.refuseReadOnly(call)
     const name = input.name?.trim() || undefined
     const ask = {
       tool: 'open_terminal' as const,

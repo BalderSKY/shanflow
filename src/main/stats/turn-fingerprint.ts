@@ -62,6 +62,8 @@ function skillsKey(cfg: TurnConfig): unknown {
   return cfg.skills === undefined ? null : [...cfg.skills]
 }
 
+const SPAWN_FLAGS = ['connectorsOff', 'chrome', 'chromeExtension', 'nextStepsOff', 'board', 'sessionMap'] as const
+
 export function turnConfigFingerprint(cfg: TurnConfig): string {
   const user = cfg.userMcpServers ?? {}
   return JSON.stringify({
@@ -78,11 +80,7 @@ export function turnConfigFingerprint(cfg: TurnConfig): string {
     additionalDirectories: cfg.additionalDirectories?.length ? [...cfg.additionalDirectories] : null,
     skills: skillsKey(cfg),
     ...(cfg.rejectedMcpjson?.length ? { rejectedMcpjson: [...cfg.rejectedMcpjson].sort() } : {}),
-    ...(cfg.connectorsOff ? { connectorsOff: true } : {}),
-    ...(cfg.chrome ? { chrome: true } : {}),
-    ...(cfg.chromeExtension ? { chromeExtension: true } : {}),
-    ...(cfg.nextStepsOff ? { nextStepsOff: true } : {}),
-    ...(cfg.board ? { board: true } : {}),
+    ...Object.fromEntries(SPAWN_FLAGS.filter((flag) => cfg[flag]).map((flag) => [flag, true])),
     ...(cfg.forkedFolderNote ? { forkedFolderNote: cfg.forkedFolderNote } : {}),
     ...(cfg.engine !== 'claude' ? { engine: cfg.engine } : {})
   })

@@ -3,7 +3,10 @@ import type { BoardReviewNote } from '@shared/protocol'
 import type { MessageKey } from '@shared/i18n'
 import { useT, type T } from '../../../i18n'
 import { richT } from '../../../i18n/rich'
+import { BoardPicture } from '../../board/BoardPicture'
+import { openInlineFromEvent } from '../../lib/openFile'
 import { FactDot } from '../../lib/FactDot'
+import { imageDoc } from '../prose/inlineDoc'
 import { BoardItemChip } from './BoardItemChip'
 import { BoardGlyph } from './board-glyph'
 
@@ -20,7 +23,18 @@ function whereNow(t: T, note: BoardReviewNote): string {
   return note.nextStage ? t('thread.board.review.nowIn', { stage: note.nextStage }) : t('thread.board.review.done')
 }
 
-export function BoardReviewRow({ id, note }: { id: string; note: BoardReviewNote }) {
+function SentPictures({ urls, names }: { urls: readonly string[]; names: readonly string[] }) {
+  return (
+    <div className="bd-pics">
+      {urls.map((url, i) => {
+        const name = names[i] ?? ''
+        return <BoardPicture key={i} name={name} url={url} open={(e) => openInlineFromEvent(e, name, imageDoc(url))} />
+      })}
+    </div>
+  )
+}
+
+export function BoardReviewRow({ id, note, images = [] }: { id: string; note: BoardReviewNote; images?: string[] | undefined }) {
   const t = useT()
   const name = note.by.kind === 'session' ? note.by.name : ''
   return (
@@ -30,6 +44,7 @@ export function BoardReviewRow({ id, note }: { id: string; note: BoardReviewNote
         <span>{richT(t, reviewKey(note), { item: <BoardItemChip itemNumber={note.itemNumber} /> }, { stage: note.stageName, name })}</span>
         <FactDot />
         <span className="bdt-tail">{whereNow(t, note)}</span>
+        {images.length > 0 && <SentPictures urls={images} names={note.images?.map(({ name }) => name) ?? []} />}
         {note.comment && (
           <div className="bdt-quote">
             <p>{note.comment}</p>

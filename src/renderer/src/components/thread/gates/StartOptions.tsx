@@ -2,13 +2,15 @@
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { AgentEngine, PermissionMode, StartProposal, StartSetup } from '@shared/protocol'
-import { ENGINE_NAME, isExternalEngine } from '@shared/engines'
+import { capsOf, ENGINE_NAME, isExternalEngine } from '@shared/engines'
 import { useStore } from '../../../store'
 import { ENGINE_MARK } from '../../icons'
 import { listedModel, modelShortLabel } from '../../lib/model-label'
 import { effortPillLabel, isWorkflowTier, rungsFor } from '../../composer/effort-rungs'
 import { engineModels } from '../../composer/engine-models'
-import { modesFor, shownMode } from '../../composer/mode-options'
+import { runMode } from '@shared/modes'
+import { modeWord } from '@shared/session-words'
+import { modePicks } from '../../composer/mode-options'
 import { Choice, Pick } from './CardControls'
 import { WHY, useEngineDefaults } from './StartFacts'
 import { engineBlock, startEngines, withEffort, withEngine, withModel } from './start-setup'
@@ -52,7 +54,7 @@ function EngineRow({ proposal, setup, onChange }: RowProps) {
               on={e === setup.engine}
               disabled={!!reason}
               title={reason && t(WHY[reason], { engine: ENGINE_NAME[e] }).replace(/\.$/, '')}
-              onPick={() => onChange(withEngine(setup, e))}
+              onPick={() => onChange(withEngine(proposal, setup, e))}
             >
               <Mark className="em" />
               {ENGINE_NAME[e]}
@@ -121,10 +123,11 @@ function FolderRow({ proposal, setup, onChange }: RowProps) {
 
 function AccessRow({ proposal, setup, onChange }: RowProps) {
   const t = useT()
+  const readOnly = capsOf(setup.engine).keepsReadOnly
   if (proposal.kind === 'review')
     return (
-      <Locked label={t('thread.start.access')} value={t('thread.start.readOnly')}>
-        {t('thread.start.reviewAccessHint')}
+      <Locked label={t('thread.start.access')} value={readOnly ? t('thread.start.readOnly') : modeWord(t, setup.mode, setup.engine)}>
+        {t(readOnly ? 'thread.start.reviewAccessHint' : 'thread.start.reviewCanEdit')}
       </Locked>
     )
   return (
@@ -133,8 +136,8 @@ function AccessRow({ proposal, setup, onChange }: RowProps) {
       <span className="dc-facts">
         <Pick
           label={t('thread.start.access')}
-          value={shownMode(setup.engine, setup.mode)}
-          options={modesFor(setup.engine).map((m) => ({ value: m.value, label: m.short }))}
+          value={runMode(setup.engine, setup.mode)}
+          options={modePicks(t, setup.engine, proposal.plan)}
           onPick={(v) => onChange({ ...setup, mode: v as PermissionMode })}
         />
       </span>

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { Board, BoardActor, BoardCommand, BoardStageDraft, BoardTypeDraft } from '@shared/protocol'
 import { BOARD_USER } from '@shared/board/board-defaults'
+import { boardStageWords } from '@shared/board/board-setup'
 
 export type BoardSetupProblem = 'blank_name' | 'last_one' | 'no_stage_lit'
 
@@ -17,6 +18,7 @@ export type BoardSetupPlan =
 
 export type BoardStageEdit =
   | { kind: 'rename'; index: number; name: string }
+  | { kind: 'describe'; index: number; description: string }
   | { kind: 'review'; index: number; review: boolean }
   | { kind: 'reviewer'; index: number; reviewer: BoardActor }
   | { kind: 'move'; from: number; to: number }
@@ -75,7 +77,7 @@ function removal<T extends Named>(
 }
 
 const stageDrafts = (board: Board): BoardStageDraft[] =>
-  board.stages.map(({ id, name, review, reviewer }) => ({ id, name, review, reviewer }))
+  board.stages.map((stage) => ({ ...stage }))
 
 const typeDrafts = (board: Board): BoardTypeDraft[] =>
   board.types.map(({ id, name, stageIds }) => ({ id, name, stageIds: [...stageIds] }))
@@ -96,6 +98,10 @@ export function planBoardStageEdit(board: Board, edit: BoardStageEdit): BoardSet
     case 'rename': {
       const next = renamed(drafts, edit.index, edit.name)
       return Array.isArray(next) ? saveStages(next) : next
+    }
+    case 'describe': {
+      const description = boardStageWords(edit.description)
+      return description === (drafts[edit.index]?.description ?? '') ? { kind: 'unchanged' } : saveStages(patched(drafts, edit.index, { description }))
     }
     case 'review':
       return saveStages(patched(drafts, edit.index, { review: edit.review }))

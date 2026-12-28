@@ -37,7 +37,8 @@ export function copyConversation(d: CopyDeps, { from, next }: { from: string; ne
   const source = d.ledgers.of(from)
   const cwd = source.cwd() || cut.meta?.cwd || ''
   const earlier = source.earlier()
-  d.ledgers.create(next, { entries: cut.entries, cwd, ...(earlier.length ? { earlier: [...earlier] } : {}) })
+  const entries = cut.entries.map(({ renewed: _mark, ...entry }) => entry)
+  d.ledgers.create(next, { entries, cwd, ...(earlier.length ? { earlier: [...earlier] } : {}) })
   for (const step of cut.steps) d.record.step(next, rebased(d.saveDir(), from, next, step))
   d.record.meta(next, { acpSessionId: '', cwd, dirs: cut.meta?.dirs ?? [], pendingCarry: carry, nextIndex: (cut.steps.at(-1)?.index ?? -1) + 1 })
   const kept = new Set(cut.entries.map((e) => e.anchor))

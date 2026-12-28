@@ -1,23 +1,20 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { randomUUID } from 'crypto'
 import { isDenyDecision, type AgentEvent, type PermissionDecision, type PermissionRequest } from '@shared/protocol'
 import type { PermissionOutcome, PolicyStore, SessionStore, SettledCardEntry } from '../../ports'
-import { needsConfirm } from '../../tool-danger'
+import { RepoCheck } from '../../nested-repo'
 import { allowedLater } from '../../transcript'
 import type { StatusFacts } from '../status/status-authority'
 import { logger } from '../../platform/logger'
 import { PendingGate, type GateExpiry } from './pending-gate'
 import { HeldCards, type HeldAnswer } from './held-cards'
-import { isAutoAllowable, outcomeFor, requestOf, validated, type PermissionRequestArgs } from './permission-decision'
+import { DISMISSED, HELD, TIMED_OUT, expiredLabel, isAutoAllowable, outcomeFor, validated, type PermissionRequestArgs } from './permission-decision'
 import { SANDBOX_NETWORK } from './claude-card'
 import { CardGrants, EDIT_TOOLS } from './card-grants'
 import { settledCardEntry, type CardEnd } from './settled-card'
+import type { RedCard } from './red-card'
+import { CardChecks } from './card-checks'
 
 const plog = logger('permission-broker')
-
-const DISMISSED: PermissionOutcome = { decision: 'deny', classification: 'user_reject', cancelled: true }
-const TIMED_OUT: PermissionOutcome = { decision: 'deny', classification: 'user_reject', timedOut: true }
-const HELD: PermissionOutcome = { decision: 'deny', classification: 'user_reject', held: true }
 
 const grantKey = (toolName: string, input: unknown): string => `${toolName}\n${JSON.stringify(input)}`
 
@@ -32,22 +29,19 @@ function takeFrom(sets: Map<string, Set<string>>, sessionId: string, key: string
   return true
 }
 
-function expiredLabel(request: PermissionRequest): string {
-  const input = request.input as { command?: unknown } | null
-  return typeof input?.command === 'string' ? input.command : request.summary
-}
-
 interface PermissionMeta {
   toolName: string
   toolUseId?: string
   planText?: string
   request: PermissionRequest
+  red?: RedCard | undefined
   settled: (end: CardEnd) => void
 }
 
 export interface PermissionBrokerOptions {
   expiry?: GateExpiry | undefined
   acceptEdits?: ((sessionId: string) => void) | undefined
+  inClaudeAsk?: ((sessionId: string) => boolean) | undefined
   record?: ((sessionId: string, entry: SettledCardEntry) => void) | undefined
 }
 
@@ -65,6 +59,8 @@ export class PermissionBroker {
   private readonly planGates = new Map<string, Set<string>>()
   public readonly grants = new CardGrants()
   private readonly acceptEdits: (sessionId: string) => void
+  private readonly inClaudeAsk: (sessionId: string) => boolean
+  private readonly checks: CardChecks
 
   public constructor(
     private emit: (event: AgentEvent) => void,
@@ -75,6 +71,8 @@ export class PermissionBroker {
   ) {
     const { expiry } = opts
     this.acceptEdits = opts.acceptEdits ?? (() => {})
+    this.inClaudeAsk = opts.inClaudeAsk ?? (() => false)
+    this.checks = new CardChecks(sessions, this.inClaudeAsk)
     this.gate = new PendingGate<PermissionOutcome, PermissionMeta>(
       emit,
       { decision: 'deny', classification: 'user_reject' },
@@ -93,18 +91,25 @@ export class PermissionBroker {
 
   public async request(args: PermissionRequestArgs): Promise<PermissionOutcome> {
     if (args.kind === 'plan' && args.toolUseId) addTo(this.planGates, args.sessionId, args.toolUseId)
-    const auto = args.foreign ? undefined : ((isAutoAllowable(args) ? this.autoOutcome(args) : undefined) ?? this.fromGrants(args))
+    const repos = new RepoCheck()
+    let card = this.checks.judge(args, repos)
+    if (repos.waits) {
+      const ended = this.checks.endedBy(await this.checks.read(args, repos))
+      if (ended) return ended
+      card = this.checks.judge(args, repos)
+    }
+    const { request, red } = card
+    const auto = args.foreign ? undefined : (this.autoOutcome(args) ?? this.fromGrants(args, request, red))
     if (auto) return auto
     if (args.signal?.aborted) {
       plog.info(`[${args.sessionId.slice(0, 8)}] ${args.toolName}: dismissed before it opened`)
       return DISMISSED
     }
 
-    const id = randomUUID()
+    const { id } = request
     plog.info(
       `[${args.sessionId.slice(0, 8)}] permission request: ${args.toolName}${args.agentId ? ` (subagent ${args.agentId})` : ''}${args.danger ? ` [${args.danger}]` : ''}`
     )
-    const request = requestOf(id, args)
     return new Promise<PermissionOutcome>((resolve) => {
       const opened = this.gate.register(id, {
         resolve,
@@ -114,6 +119,7 @@ export class PermissionBroker {
           ...(args.toolUseId !== undefined ? { toolUseId: args.toolUseId } : {}),
           ...(args.kind === 'plan' && typeof args.input.plan === 'string' ? { planText: args.input.plan } : {}),
           request,
+          red,
           settled: this.recorder(args, request)
         }
       })
@@ -134,7 +140,9 @@ export class PermissionBroker {
   }
 
   private autoOutcome(args: PermissionRequestArgs): PermissionOutcome | undefined {
-    const saved = !this.isReview(args.sessionId) && args.toolName !== SANDBOX_NETWORK
+    const plain = isAutoAllowable(args)
+    if (!plain && args.approval?.approvalKind !== 'subAgent') return undefined
+    const saved = plain && !this.isReview(args.sessionId) && args.toolName !== SANDBOX_NETWORK
     const policy = saved ? this.policies.findPolicy(args.projectPath, args.toolName) : undefined
     if (policy) {
       plog.debug(`[${args.sessionId.slice(0, 8)}] ${args.toolName}: policy ${policy.decision} (auto)`)
@@ -147,10 +155,12 @@ export class PermissionBroker {
     return outcomeFor('allow-once', false)
   }
 
-  private fromGrants(args: PermissionRequestArgs): PermissionOutcome | undefined {
-    if (args.kind === 'plan' || needsConfirm(args.danger) || args.approval?.approvalKind === 'browserSite')
-      return undefined
-    if (!this.grants.allows(args.sessionId, requestOf('', args))) return undefined
+  private fromGrants(args: PermissionRequestArgs, request: PermissionRequest, red: RedCard | undefined): PermissionOutcome | undefined {
+    if (args.kind === 'plan' || args.approval?.approvalKind === 'browserSite') return undefined
+    const covered = red
+      ? red.coveredBy.some((key) => this.grants.allowsRed(args.sessionId, key))
+      : this.grants.allows(args.sessionId, request)
+    if (!covered) return undefined
     plog.info(`[${args.sessionId.slice(0, 8)}] ${args.toolName}: allowed by an earlier card (auto)`)
     return outcomeFor('allow-once', args.approval !== undefined)
   }
@@ -158,12 +168,12 @@ export class PermissionBroker {
   public answer(requestId: string, decision: PermissionDecision): string | undefined {
     const p = this.gate.take(requestId)
     if (!p) return undefined
-    const { request } = p.meta
+    const { request, red } = p.meta
     const valid = validated(decision, request)
     const downgraded = valid === decision ? '' : ` (not offered: ${decision})`
     plog.info(`[${p.sessionId.slice(0, 8)}] ${p.meta.toolName}: ${valid}${downgraded}`)
 
-    this.keep(p.sessionId, valid, request)
+    this.keep(p.sessionId, valid, request, red)
     if (isDenyDecision(valid)) p.meta.settled({ kind: 'denied' })
     this.status.gateSettled(p.sessionId, requestId)
     p.resolve(outcomeFor(valid, request.approvalKind !== undefined, request.approvalKind === 'browserSite'))
@@ -171,9 +181,15 @@ export class PermissionBroker {
     return p.sessionId
   }
 
-  private keep(sessionId: string, decision: PermissionDecision, request: PermissionRequest): void {
+  private keep(sessionId: string, decision: PermissionDecision, request: PermissionRequest, red?: RedCard): void {
+    if (red) {
+      if (decision !== 'allow-session' || red.grant === undefined) return
+      this.grants.grantRed(sessionId, red.grant)
+      if (red.facts.switchesToAcceptEdits && this.inClaudeAsk(sessionId)) this.acceptEdits(sessionId)
+      return
+    }
     if (request.approvalKind === 'browserSite') return
-    if (decision === 'allow-all-commands') this.grants.grantAllCommands(sessionId, request.toolName)
+    if (decision === 'allow-all-commands') this.grants.grantAllCommands(sessionId, request)
     if (decision === 'allow-turn') this.grants.grant(sessionId, 'turn', request)
     if (decision !== 'allow-session') return
     const edit = EDIT_TOOLS.has(request.toolName)
@@ -205,9 +221,9 @@ export class PermissionBroker {
       h.meta.settled({ kind: 'denied' })
       return undefined
     }
-    this.keep(h.sessionId, valid, h.meta.request)
+    this.keep(h.sessionId, valid, h.meta.request, h.meta.red)
     addTo(this.granted, h.sessionId, grantKey(h.meta.toolName, h.meta.request.input))
-    const asksAgain = needsConfirm(h.meta.request.danger)
+    const asksAgain = h.meta.red !== undefined && valid !== 'allow-session'
     return { sessionId: h.sessionId, prompt: allowedLater(expiredLabel(h.meta.request), asksAgain) }
   }
 
@@ -257,6 +273,7 @@ export class PermissionBroker {
   }
 
   public cancel(sessionId: string): void {
+    this.checks.stop(sessionId)
     this.granted.delete(sessionId)
     this.planGates.delete(sessionId)
     this.gate.cancel(sessionId, (p, requestId) => {

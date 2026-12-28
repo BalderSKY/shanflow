@@ -7,6 +7,7 @@ import { logger } from '../platform/logger'
 import { parsePtyInput } from './pty-input'
 import { ScreenMirror } from './screen-mirror'
 import { ShellMarks } from './shell-marks'
+import { startFailed } from './start-failure'
 import { TerminalOutput, type TerminalHost } from './terminal-output'
 import { typingAfter } from './typing-guard'
 import type { TerminalHome } from './terminal-home'
@@ -68,8 +69,7 @@ export class TerminalManager {
     try {
       proc = this.pty.spawn({ cwd, ...grid, ...(command && { command }) })
     } catch (e) {
-      tlog.error(`${command ? command.file : 'shell'} failed to start in ${cwd}: ${e instanceof Error ? e.message : e}`)
-      return { unavailable: true, reason: 'spawn-failed' }
+      return startFailed(command ? command.file : 'shell', cwd, e)
     }
     const terminalId = command ? `${projectId}-${++this.seq}` : `term-${++this.seq}`
     const screen = new ScreenMirror(grid.cols, grid.rows)

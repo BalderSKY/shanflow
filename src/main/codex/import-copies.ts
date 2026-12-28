@@ -2,7 +2,7 @@
 import { basename } from 'node:path'
 import { logger } from '../platform/logger'
 import { IMPORTED_TURN } from './carry-fold'
-import { pooled } from './pooled'
+import { pooled } from '../platform/pooled'
 import type { Thread } from './server/protocol/v2/Thread'
 import type { RpcConnection } from './server/rpc'
 

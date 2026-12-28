@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { randomUUID } from 'crypto'
-import { ENGINE_IDS, ENGINE_NAME, sessionEngine } from '@shared/engines'
+import { ENGINE_NAME, sessionEngine } from '@shared/engines'
 import { UNAVAILABLE_WHY } from '@shared/nesting'
-import type { ActionCard, AgentEngine, HistoryItem, PermissionMode, Session, TaskEndStatus, TaskUsage, ThinkingMode, WorkflowAgentProgress } from '@shared/protocol'
+import type { ActionCard, AgentEngine, HistoryItem, PermissionMode, Session, TaskEndStatus, TaskUsage, WorkflowAgentProgress } from '@shared/protocol'
 import type { CrossAgentOutcome, CrossAgentRunner, Ports } from '../../ports'
 import { buildWorkflowNotification, capScript, parseWorkflowMeta } from '../../transcript'
 import type { WorkflowMeta } from '../../transcript/workflow-meta'
@@ -10,8 +10,12 @@ import { logger } from '../../platform/logger'
 import type { EngineGate } from '../lineage/engine-gate'
 import type { CrossAgentHost } from '../cross-agent/cross-agents'
 import type { CallCards } from '../cross-agent/call-cards'
+import { START_WORKFLOW_TOOL } from '@shared/tool-kind'
+import { WORKFLOW_READS_ONLY } from '../../prompts/writer-agent'
 import { agentSpec, EFFORT_LEVEL, writerMode, type AgentAsk } from '../cross-agent/agent-spec'
+import { asksBeforeWriting, startRefusal } from '../cross-agent/writer-card'
 import { parseAnswer, withSchema } from './agent-answer'
+import { askOf } from './agent-ask'
 import { AGENT_LIMIT, MAX_AGENTS } from '../../ports/workflow-script'
 import { runWorkflowScript, scriptError } from './script-sandbox'
 
@@ -21,17 +25,18 @@ const MAX_PARALLEL = 4
 const PREVIEW = 200
 const RESULT_CAP = 60_000
 const STOPPED = 'Stopped.'
-const EFFORTS: Record<string, ThinkingMode> = { low: 'low', medium: 'medium', high: 'high', extra: 'extra' }
 
 export interface WorkflowRequest {
   script: string
   args?: unknown
+  writes?: boolean
 }
 
 type WorkflowPorts = Pick<Ports, 'sessionStore' | 'settings' | 'projectStore' | 'worktreeGit' | 'providers' | 'crossAgents' | 'usage' | 'workflowScript'>
 
 interface Run {
   mode: PermissionMode
+  writes: boolean
   sessionId: string
   taskId: string
   title: string
@@ -74,7 +79,7 @@ export class EngineWorkflows {
     this.calls.note(sessionId, card)
   }
 
-  public async start(sessionId: string, req: WorkflowRequest): Promise<string> {
+  public async start(sessionId: string, req: WorkflowRequest, signal?: AbortSignal): Promise<string> {
     const session = this.ports.sessionStore.getSession(sessionId)
     if (!session) return 'Error: this session is gone.'
     const mode = this.host.permissionMode(session)
@@ -85,7 +90,10 @@ export class EngineWorkflows {
     if (bad) return `Not started: the script has an error: ${bad}. Fix it and start it again.`
     const meta = parseWorkflowMeta(req.script)
     const title = meta.name ?? meta.description ?? 'Workflow'
-    const run: Run = { mode, sessionId, taskId: cardId ?? `wf-${randomUUID()}`, title, meta, abort: new AbortController(), rows: [], startedAt: Date.now(), phase: '', active: 0, waiting: [], reports: [] }
+    const refused = await startRefusal(this.host.askWriter, session, { tool: START_WORKFLOW_TOOL, input: { ...req }, title, description: meta.name && meta.description, writes: req.writes, mode, signal })
+    if (refused) return refused
+    if (pending.aborted) return 'Not started: stopped.'
+    const run: Run = { mode, writes: req.writes === true, sessionId, taskId: cardId ?? `wf-${randomUUID()}`, title, meta, abort: new AbortController(), rows: [], startedAt: Date.now(), phase: '', active: 0, waiting: [], reports: [] }
     this.live.set(run.taskId, run)
     this.announce(run, req.script)
     this.ports.usage?.count('workflow.started', { engine: sessionEngine(session) })
@@ -209,7 +217,7 @@ export class EngineWorkflows {
     const prompt = schema === undefined ? ask.prompt : withSchema(ask.prompt, schema)
     const current = this.ports.sessionStore.getSession(run.sessionId)
     if (!current || run.abort.signal.aborted) throw new Error(STOPPED)
-    const mode = writerMode(run.mode, this.host.permissionMode(current))
+    const mode = this.modeFor(run, current, ask)
     const { spec, tree } = await agentSpec(this.ports, current, { ...ask, prompt }, { mode, taskId: row.agentId!, signal: run.abort.signal })
     if (run.abort.signal.aborted) {
       if (tree) run.reports.push(await tree.finish())
@@ -232,6 +240,12 @@ export class EngineWorkflows {
     Object.assign(row, { state: 'done', resultPreview: outcome.text.slice(0, PREVIEW) })
     this.progress(run)
     return answer
+  }
+
+  private modeFor(run: Run, current: Session, ask: AgentAsk): PermissionMode {
+    const mode = writerMode(run.mode, this.host.permissionMode(current))
+    if (ask.writes && !run.writes && asksBeforeWriting(current, mode)) throw new Error(WORKFLOW_READS_ONLY)
+    return mode
   }
 
   private async outcome(run: Run, row: WorkflowAgentProgress, runner: CrossAgentRunner, spec: Parameters<CrossAgentRunner['runCrossAgent']>[0]): Promise<CrossAgentOutcome> {
@@ -279,13 +293,4 @@ export class EngineWorkflows {
     if (next) return next()
     if (--run.active === 0) run.drained?.()
   }
-}
-
-function askOf(session: Session, prompt: string, opts: Record<string, unknown>): AgentAsk {
-  const engine = opts.engine === undefined ? sessionEngine(session) : (opts.engine as AgentEngine)
-  if (!ENGINE_IDS.includes(engine)) throw new Error(`Unknown engine "${String(opts.engine)}": use "claude", "codex" or "antigravity".`)
-  const effort = opts.effort === undefined ? undefined : EFFORTS[String(opts.effort)]
-  if (opts.effort !== undefined && !effort) throw new Error(`Unknown effort "${String(opts.effort)}": use "low", "medium", "high" or "extra".`)
-  const model = typeof opts.model === 'string' ? opts.model : undefined
-  return { engine, prompt, model, effort, writes: opts.writes === true, worktree: opts.worktree === true }
 }

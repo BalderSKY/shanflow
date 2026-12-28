@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { Event, WebContents, WebPreferences } from 'electron'
+import { admitDemo, containDemo, isDemoGuest } from '../../file-viewer/demo-guest'
 import { logger } from '../../platform/logger'
 import type { GuestPage } from '../guest-driver'
 import { insideRoot } from '../local-page'
@@ -70,8 +71,10 @@ export class GuestHosts {
   private hear(host: WebContents): void {
     if (this.heard.has(host)) return
     this.heard.add(host)
-    host.on('will-attach-webview', (e, prefs, params) => this.willAttach(host, e, prefs, params))
-    host.on('did-attach-webview', (_e, guest) => this.deps.wire(guest))
+    host.on('will-attach-webview', (e, prefs, params) => {
+      if (host !== this.main || !admitDemo(prefs, params)) this.willAttach(host, e, prefs, params)
+    })
+    host.on('did-attach-webview', (_e, guest) => (isDemoGuest(guest) ? containDemo(guest) : this.deps.wire(guest)))
   }
 
   private willAttach(host: WebContents, e: Event, prefs: WebPreferences, params: Record<string, string>): void {

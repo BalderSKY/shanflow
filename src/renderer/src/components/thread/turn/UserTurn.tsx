@@ -134,7 +134,7 @@ function TurnActions({ item, view }: { item: UserItem; view: ViewState | undefin
           tip={t('thread.user.copyPrompt')}
           getText={() => item.text}
         />
-        {item.checkpointUuid && (
+        {item.checkpointUuid && !item.forgotten && (
           <button
             ref={rwBtn}
             className={`ta-btn${running ? ' held' : ''}`}
@@ -209,8 +209,8 @@ export const UserTurn = memo(function UserTurn({ item, reply }: { item: UserItem
   const unsend = useStore((s) => unsendPhase(s, item.id))
   const { paths, rest } = splitImageRefs(item.text)
   const sent = item.images ?? []
-  const { text, tokens } = foldTokens(rest, sent, item.pastedSizes)
-  const { raw, anchor, view } = usePromptView(item.id, text)
+  const { text, tokens } = foldTokens(rest, sent, item)
+  const { raw, anchor, view } = usePromptView(item.id, text, tokens.some((t) => t.k === 'image' && t.path))
   const markdown = !item.doc && !raw
   const imgs = [
     ...sent.map((src) => ({ src })),

@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { DangerKind, RequestedAccess } from '@shared/protocol'
 import { logger } from '../platform/logger'
 import type { EngineApproval, McpElicitationRequest, ToolPermissionRequest } from '../ports'
 import { shellDanger } from '../tool-danger'
 import { accessOf, hasFileSystem, isRecord, mcpParams, networkOnly, onceOnly, relativeCwd } from './approval-facts'
-import { fileDiff, unwrapShell } from './cards'
+import { changedPaths, fileDiff } from './cards'
 import type { ItemIndex, McpCallRef } from './item-index'
+import { unwrapShell } from './shell-wrap'
 import type { ServerRequest } from './server/protocol/ServerRequest'
 import type { CommandExecutionRequestApprovalParams } from './server/protocol/v2/CommandExecutionRequestApprovalParams'
 import type { McpServerElicitationRequestParams } from './server/protocol/v2/McpServerElicitationRequestParams'
@@ -92,6 +94,7 @@ function commandFields(req: RequestOf<'item/commandExecution/requestApproval'>, 
     toolName: 'codex:command',
     input: { command },
     ...opt('danger', shellDanger(command)),
+    ...opt('cwd', p.cwd ? resolve(ctx.cwd, p.cwd) : undefined),
     toolUseId: p.approvalId ?? p.itemId,
     approval: {
       approvalKind: 'command',
@@ -127,11 +130,13 @@ function fileChangeFields(req: RequestOf<'item/fileChange/requestApproval'>, ctx
   const paths = files.map((f) => f.path)
   const more = changes.length - files.length
   const deletes = changes.some((change) => change.kind.type === 'delete')
+  const onlyDeletes = deletes && changes.every((change) => change.kind.type === 'delete')
   const count = changes.length
   return {
     toolName: 'codex:fileChange',
-    input: { paths },
+    input: { paths: changes.flatMap((change) => changedPaths(change, ctx.cwd)) },
     ...(deletes ? { danger: 'deletes-files' as const } : {}),
+    ...(onlyDeletes ? { deletes: changes.map((change) => resolve(ctx.cwd, change.path)) } : {}),
     toolUseId: p.itemId,
     approval: {
       approvalKind: 'fileChange',

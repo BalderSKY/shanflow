@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useEscape } from '../../lib/overlay/escape'
 import { isCmdOrCtrl, isComposing } from '../../lib/keyboard'
+import type { RichInputHandle } from '../RichInput'
 import type { DictNote } from './useDictation'
 import type { DictPhase } from './useListening'
 
@@ -9,6 +10,7 @@ const LIMIT_MS = 5 * 60_000
 const NOTHING_HEARD_MS = 8_000
 const HOLD_MS = 400
 const NOTE_MS = 4_000
+const LOST: DictNote[] = ['notready', 'lastwords', 'notsent']
 const CHORD_KEYS = ['d', 'shift', 'meta', 'control']
 const MODIFIERS = ['Shift', 'Meta', 'Control', 'Alt', 'CapsLock']
 
@@ -51,25 +53,49 @@ export function useListeningGuards({ phase, ready, heard, chordAt, stop }: Guard
   }, [])
 }
 
-export function useFadingNote(): [DictNote, (note: DictNote) => void] {
+export function useFadingNote(draft: string): [DictNote, (note: DictNote) => void] {
   const [note, setNote] = useState<DictNote>(null)
+  const shownOver = useRef(draft)
+  const fading = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const fade = (): void => {
+    if (!fading.current) fading.current = setTimeout(() => setNote(null), NOTE_MS)
+  }
   useEffect(() => {
     if (!note) return
-    const id = setTimeout(() => setNote(null), NOTE_MS)
-    return () => clearTimeout(id)
+    shownOver.current = draft
+    if (!LOST.includes(note)) fade()
+    return () => {
+      clearTimeout(fading.current)
+      fading.current = undefined
+    }
   }, [note])
+  useEffect(() => {
+    if (note && draft !== shownOver.current) fade()
+  }, [draft])
   return [note, setNote]
 }
 
 interface Composer {
+  rich: RefObject<RichInputHandle | null>
   onKey(e: KeyboardEvent<HTMLDivElement>): void
   onSend(): void
 }
 
 const isChord = (e: KeyboardEvent): boolean => isCmdOrCtrl(e) && e.shiftKey && e.key.toLowerCase() === 'd'
 
-export function guardedComposer(cx: Composer, latest: RefObject<Composer>, phase: RefObject<DictPhase>, run: { stop(): void; stopToSend(): Promise<void> }): Composer {
+interface Run {
+  stop(): void
+  stopToSend(): Promise<void>
+  sent(): void
+}
+
+export function guardedComposer(cx: Composer, latest: RefObject<Composer>, phase: RefObject<DictPhase>, run: Run): Pick<Composer, 'onKey' | 'onSend'> {
+  const send = (act: () => void): void => {
+    act()
+    if (!cx.rich.current?.getValue().text) run.sent()
+  }
   const onKey = (e: KeyboardEvent<HTMLDivElement>): void => {
+    if (phase.current === 'off' && e.key === 'Enter') return send(() => cx.onKey(e))
     if (phase.current === 'off' || isComposing(e) || isChord(e)) return cx.onKey(e)
     if (e.key === 'Escape' && phase.current === 'listening') {
       e.preventDefault()
@@ -87,8 +113,8 @@ export function guardedComposer(cx: Composer, latest: RefObject<Composer>, phase
     cx.onKey(e)
   }
   const onSend = (): void => {
-    if (phase.current === 'off') return cx.onSend()
-    void run.stopToSend().then(() => latest.current.onSend())
+    if (phase.current === 'off') return send(cx.onSend)
+    void run.stopToSend().then(() => send(() => latest.current.onSend()))
   }
   return { onKey, onSend }
 }

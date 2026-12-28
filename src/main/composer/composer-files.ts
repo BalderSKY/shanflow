@@ -1,12 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { execFile } from 'child_process'
-import { promisify } from 'util'
 import { join } from 'path'
 import { readdirSync } from 'fs'
 import type { DirEntry, FileRef } from '@shared/protocol'
-import { gitIsStub } from '../vcs/git-available'
+import { runGit } from '../vcs/git-run'
 
-const exec = promisify(execFile)
 
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -74,13 +71,9 @@ export function invalidateFileCaches(projectPath: string): void {
 }
 
 function lsFiles(projectPath: string): Promise<string[] | null> {
-  if (gitIsStub()) return Promise.resolve(null)
   return ttlCached(lsFilesCache, projectPath, () =>
-    exec('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-      cwd: projectPath,
-      maxBuffer: 16 * 1024 * 1024
-    }).then(
-      ({ stdout }) => stdout.split('\0').filter(Boolean),
+    runGit(projectPath, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then(
+      (listed) => listed.split('\0').filter(Boolean),
       () => null
     )
   )
@@ -108,11 +101,7 @@ async function buildCandidates(projectPath: string): Promise<FileRef[]> {
   let ignoredFiles: string[] = []
   if (inGit) {
     try {
-      const { stdout: ig } = await exec(
-        'git',
-        ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
-        { cwd: projectPath, maxBuffer: 16 * 1024 * 1024 }
-      )
+      const ig = await runGit(projectPath, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
       ignoredFiles = ig.split('\0').filter(Boolean)
     } catch {
     }

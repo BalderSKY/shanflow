@@ -5,7 +5,7 @@ import { externalEngine, type Ports } from '../ports'
 import { AsideCoordinator } from './aside-coordinator'
 import { AsideForks } from './aside-forks'
 import { AsideWebGate } from './aside-web-gate'
-import { requireSession } from './session-lookup'
+import { folderGone, requireSession } from './session-lookup'
 import type { TurnConfigResolver } from './turn/turn-config'
 import type { TurnEngine } from './turn/turn-engine'
 
@@ -49,7 +49,8 @@ export function buildAsides(deps: AsideWiringDeps): AsideCoordinator {
         const port = isExternalEngine(engine) ? externalEngine(ports, engine) : undefined
         return port?.askAside?.(sessionId, { ...source, ...off, cwd, model, thinking, ...(additionalDirectories ? { additionalDirectories } : {}) }, ask, stream) ?? Promise.resolve(null)
       },
-      emit
+      emit,
+      folderGone: (session) => folderGone(ports, session)
     },
     { forks, web, records: ports.asideRecords, spend: ports.sideChatSpend }
   )

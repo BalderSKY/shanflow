@@ -80,7 +80,7 @@ function parseReplyNote(afterTail: string): boolean | undefined {
 }
 
 export function buildBoardReviewPrompt(words: string, board: BoardReviewNote): string {
-  const tail = board.by.kind === 'user' && board.comment ? BOARD_USER_TAIL : BOARD_TAIL
+  const tail = board.by.kind === 'user' && (board.comment || board.images) ? BOARD_USER_TAIL : BOARD_TAIL
   return `${BOARD_HEAD}${words}\n\n${tail}\n${BOARD_MARK}${JSON.stringify(board)}]`
 }
 

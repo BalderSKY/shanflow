@@ -2,6 +2,8 @@
 import { session, type DownloadItem, type Event, type Session, type WebContents } from 'electron'
 import type { NetworkLog } from '../net/network-log'
 import { pageUserAgent } from '../net/page-user-agent'
+import { PROJECT_SCHEME } from '../project-url'
+import { serveProjectFile } from './project-files'
 
 export interface PartitionHooks extends Pick<NetworkLog, 'completed' | 'failed'> {
   download(e: Event, item: DownloadItem, wc: WebContents | undefined): void
@@ -17,6 +19,8 @@ export function projectSession(partition: string, hooks: PartitionHooks): Sessio
   s.setPermissionRequestHandler((_wc, _permission, grant) => grant(false))
   s.setPermissionCheckHandler(() => false)
   s.on('will-download', (e, item, wc) => hooks.download(e, item, wc))
+  s.protocol.handle(PROJECT_SCHEME, serveProjectFile)
+  s.webRequest.onBeforeRequest({ urls: ['file://*/*'] }, (_details, answer) => answer({ cancel: true }))
   s.webRequest.onCompleted((details) => hooks.completed(details))
   s.webRequest.onErrorOccurred((details) => hooks.failed(details))
   return s

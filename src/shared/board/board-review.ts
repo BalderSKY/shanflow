@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { BoardCommand, BoardItem } from '@shared/protocol'
+import type { BoardActor, BoardCommand, BoardHistoryLine, BoardItem } from '@shared/protocol'
 import { BOARD_USER } from './board-defaults'
 import { BOARD_LIMITS, boardTextOverLimit } from './board-limits'
-import { boardStageById, boardStageName, boardStageRecord, sameBoardActor } from './board-read'
+import { boardItemReviewer, boardStageName, boardStageRecord, sameBoardActor } from './board-read'
 import {
   BOARD_UNBLOCKED,
   advanceBoardItem,
@@ -36,15 +36,17 @@ export function sendBackBoardItem(step: BoardStep, command: Command<'send_back'>
     const refusal = reviewRefusal(step, item)
     if (refusal) return refusal
     const comment = command.comment.trim()
-    if (!comment) return refuseBoard('needs_comment')
+    const images = answerImages(step)
+    if (!comment && !images.images) return refuseBoard('needs_comment')
     const over = boardTextOverLimit('The comment', comment, BOARD_LIMITS.textChars)
     if (over) return { refused: over }
     const record = boardStageRecord(item, item.stageId)
-    const sentBack = [...record.sentBack, { by: step.actor, comment, at: step.context.at }]
-    const reopened = { ...patchStageRecord(item, item.stageId, { sentBack }), status: 'in_progress' as const }
-    const line = historyLine(step, item, `Sent back ${boardStageName(step.board, item.stageId)}`, comment)
+    const sentBack = [...record.sentBack, { by: step.actor, comment, at: step.context.at, ...images }]
+    const facts = reviewFacts(step, item)
+    const reopened = resumedBy(patchStageRecord(item, item.stageId, { sentBack }), facts.tell)
+    const line = withImageCount(historyLine(step, item, `Sent back ${boardStageName(step.board, item.stageId)}`, comment), images)
     const applied = itemApplied(step, reopened, [line])
-    return { ...applied, reviewEnded: { ...reviewFacts(step, item), verdict: 'sent_back', comment } }
+    return { ...applied, reviewEnded: { ...facts, verdict: 'sent_back', comment, ...images } }
   })
 }
 
@@ -54,16 +56,30 @@ export function replyOnBoardItem(step: BoardStep, command: Command<'reply'>): Bo
     if (item.blockedBy?.kind !== 'session') return refuseBoard('nobody_to_reply')
     if (!sameBoardActor(item.blockedBy, command.to) || item.blockedReason !== command.reason) return refuseBoard('block_changed')
     const text = command.text.trim()
-    if (!text) return refuseBoard('needs_reply')
+    const images = answerImages(step)
+    if (!text && !images.images) return refuseBoard('needs_reply')
     const over = boardTextOverLimit('The reply', text, BOARD_LIMITS.textChars)
     if (over) return { refused: over }
     const earlier = boardStageRecord(item, item.stageId).replies ?? []
-    const replies = [...earlier, { by: step.actor, text, at: step.context.at }]
-    const resumed = { ...patchStageRecord(item, item.stageId, { replies }), ...BOARD_UNBLOCKED, status: 'in_progress' as const }
-    const applied = itemApplied(step, resumed, [historyLine(step, item, 'Replied', text)])
-    return { ...applied, reviewEnded: { ...reviewFacts(step, item), tell: item.blockedBy, verdict: 'replied', comment: text } }
+    const replies = [...earlier, { by: step.actor, text, at: step.context.at, ...images }]
+    const resumed = { ...resumedBy(patchStageRecord(item, item.stageId, { replies }), item.blockedBy), ...BOARD_UNBLOCKED }
+    const applied = itemApplied(step, resumed, [withImageCount(historyLine(step, item, 'Replied', text), images)])
+    return { ...applied, reviewEnded: { ...reviewFacts(step, item), tell: item.blockedBy, verdict: 'replied', comment: text, ...images } }
   })
 }
+
+const resumedBy = (item: BoardItem, told: BoardActor): BoardItem => ({
+  ...item,
+  status: 'in_progress',
+  holder: item.holder ?? (told.kind === 'session' ? told : undefined)
+})
+
+type AnswerImages = Pick<BoardReviewEnded, 'images'>
+
+const answerImages = ({ context: { images } }: BoardStep): AnswerImages => (images?.length ? { images } : {})
+
+const withImageCount = (line: BoardHistoryLine, { images }: AnswerImages): BoardHistoryLine =>
+  images ? { ...line, images: images.length } : line
 
 function reviewRefusal(step: BoardStep, item: BoardItem): BoardRuling | undefined {
   if (item.status !== 'in_review') return refuseBoard('not_in_review')
@@ -71,8 +87,7 @@ function reviewRefusal(step: BoardStep, item: BoardItem): BoardRuling | undefine
   if (actor.kind === 'user') return undefined
   const finishedBy = boardStageRecord(item, item.stageId).finishedBy
   if (finishedBy && sameBoardActor(finishedBy, actor)) return refuseBoard('own_review')
-  const reviewer = boardStageById(step.board, item.stageId)?.reviewer
-  return reviewer && sameBoardActor(reviewer, actor) ? undefined : refuseBoard('not_reviewer')
+  return sameBoardActor(boardItemReviewer(step.board, item), actor) ? undefined : refuseBoard('not_reviewer')
 }
 
 function approveInReview(step: BoardStep, item: BoardItem, action: string, comment?: string): BoardRuling {

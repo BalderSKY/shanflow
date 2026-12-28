@@ -115,8 +115,10 @@ function entrySection(entry: CarriedEntry, engine: string): Section {
 }
 
 function userSection(item: Extract<HistoryItem, { kind: 'user' }>): Section {
-  if (item.board?.by.kind === 'user' && item.board.comment) return promptSection(`${boardAnswerLine(item.board)}\n${item.board.comment}`, 0)
-  return item.from ? { ...dataSection(MESSAGE, item.text), prompt: true } : promptSection(item.text, item.images?.length ?? 0)
+  const images = item.images?.length ?? 0
+  const { board } = item
+  if (board?.by.kind === 'user' && (board.comment || images)) return promptSection([boardAnswerLine(board), board.comment].filter(Boolean).join('\n'), images)
+  return item.from ? { ...dataSection(MESSAGE, item.text), prompt: true } : promptSection(item.text, images)
 }
 
 const boardAnswerLine = ({ itemNumber, stageName, verdict }: BoardReviewNote): string =>

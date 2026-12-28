@@ -1,6 +1,4 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { execFile } from 'child_process'
-import { promisify } from 'util'
 import { homedir } from 'os'
 import { dirname, join, relative, sep } from 'path'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs'
@@ -24,9 +22,8 @@ import { hookRows } from '@shared/config-hooks'
 import { isGitRepo, gitBranch } from '../changes/git-exec'
 import { atomicWriteSync } from '../platform/atomic-write'
 import { logger } from '../platform/logger'
-import { assertGit } from '../vcs/git-available'
+import { runGit } from '../vcs/git-run'
 
-const exec = promisify(execFile)
 const pclog = logger('project-config')
 
 const userConfigFile = (): string => join(process.env.CLAUDE_CONFIG_DIR ?? homedir(), '.claude.json')
@@ -403,9 +400,7 @@ export function createInstructionFile(projectPath: string, key: InstructionFileK
 
 async function originUrl(projectPath: string): Promise<string | null> {
   try {
-    assertGit()
-    const { stdout } = await exec('git', ['remote', 'get-url', 'origin'], { cwd: projectPath })
-    return stdout.trim() || null
+    return (await runGit(projectPath, ['remote', 'get-url', 'origin'])).trim() || null
   } catch {
     return null
   }

@@ -2,6 +2,7 @@
 import { engineModelId, modelEngine } from '@shared/engines'
 import { engineDefaults } from '@shared/options'
 import { ANTHROPIC_KEY_MISSING_TITLE } from '@shared/sign-in-title'
+import { GUARDED_FILES_NOTE, MAY_MAKE_WORKTREE, NO_NEW_WORKTREE, OTHER_WORKTREES_NOTE, SHARED_FOLDER } from '../../prompts/writer-agent'
 import { openWriteTree, type WriteTree } from './write-tree'
 import { sessionRoot } from '@shared/protocol'
 import { FRESH_CHECKOUT } from '../../transcript'
@@ -59,8 +60,13 @@ export async function agentSpec(
   spec.gitRoots = (await ports.worktreeGit.agentRepo?.(spec.cwd))?.roots ?? []
   spec.prompt = (tree
     ? `Work in the supplied worktree on ${tree.branch}. ${FRESH_CHECKOUT} Commit your changes there. Report the branch and any uncommitted work.`
-    : 'You may edit in this folder. Leave unrelated changes alone. If edits would collide, you may make a git worktree under .claude/worktrees/, commit there and report its path and branch.') + '\n\n' + ask.prompt
+    : sharedFolder(ask.engine, spec.bypass)) + (spec.bypass ? '' : ` ${GUARDED_FILES_NOTE}`) + '\n\n' + ask.prompt
   return tree ? { spec, tree } : { spec }
+}
+
+function sharedFolder(engine: AgentAsk['engine'], bypass: boolean): string {
+  if (engine === 'antigravity' || (engine === 'codex' && bypass)) return `${SHARED_FOLDER} ${MAY_MAKE_WORKTREE}`
+  return [SHARED_FOLDER, NO_NEW_WORKTREE, ...(bypass ? [] : [OTHER_WORKTREES_NOTE])].join(' ')
 }
 
 export function writerMode(requested: PermissionMode, current: PermissionMode): PermissionMode {
@@ -68,7 +74,7 @@ export function writerMode(requested: PermissionMode, current: PermissionMode): 
   return requested === current ? current : 'default'
 }
 
-function validateAccess(ask: AgentAsk, session: Session, mode: PermissionMode): void {
+export function validateAccess(ask: Pick<AgentAsk, 'writes' | 'worktree'>, session: Session, mode: PermissionMode): void {
   if (ask.worktree && !ask.writes) throw new Error('A separate worktree needs writes: true.')
   if (ask.writes && session.readOnly) throw new Error('Review sessions are read-only.')
   if (ask.writes && mode === 'plan') throw new Error('Writing agents cannot run in Plan mode.')

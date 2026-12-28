@@ -155,7 +155,7 @@ export const FONT_SIZE_RANGE: Record<FontSizeKey, { min: number; max: number }> 
 
 export const CHECK_IN_AFTER = { min: 5, max: 50, default: 10 } as const
 
-export const SETTINGS_SCHEMA_VERSION = 4
+export const SETTINGS_SCHEMA_VERSION = 5
 
 export const DEFAULT_SETTINGS: AppSettings = {
   themePref: 'system',
@@ -171,7 +171,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifyOnTurnEnd: false,
   workedSections: 'collapsed',
   statusMark: 'animated',
-  sessionEngineIcons: 'hover',
+  sessionEngineIcons: 'always',
   revealOpenedSession: true,
   showOutsideWorktrees: false,
   sessionSort: 'time',

@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import type { PermissionMode } from '@shared/protocol'
 import type { StepFinal } from './step-types'
 
 export type LedgerKind = 'prompt' | 'steer' | 'carry'
@@ -11,7 +12,11 @@ export interface LedgerEntry {
   turnId: string
   clientMsgId?: string | undefined
   images?: string[] | undefined
+  commandsUnasked?: PermissionMode | undefined
+  renewed?: true | undefined
 }
+
+export const renewedLineId = (anchor: string): string => `${anchor}:new`
 
 export type StepRef = Pick<StepFinal, 'id' | 'trajectoryId' | 'parentTrajectoryId' | 'index'>
 type StepKindRef = Pick<StepFinal, 'parentTrajectoryId' | 'type' | 'source'>

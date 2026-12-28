@@ -13,6 +13,7 @@ import type {
 import { BROWSER_SERVER } from '../../app-mcp-names'
 import { opensSites } from '../site-access'
 import { BrowserToolError, browserError } from '../errors'
+import { shownText } from '../project-url'
 import { computer } from './computer-tool'
 import type { BrowserToolDeps, BrowserToolSpec, ToolOutput } from './context'
 import { readConsoleMessages, readNetworkRequests } from './devtools-tools'
@@ -84,7 +85,7 @@ async function callTool(port: BrowserPort, deps: BrowserToolDeps, call: ToolCall
     const failure = asToolError(e, call.signal)
     reply = { text: failure.message, error: failure.errorClass }
   }
-  const text = [reply.text, ...port.agent.notes(call.origin)].filter(Boolean).join('\n')
+  const text = shownText([reply.text, ...port.agent.notes(call.origin)].filter(Boolean).join('\n'))
   return { ...reply, text: withFooter(text, tabContext(port.agent.pages(call.origin, deps.modeOf(call.origin) === 'bypass'))) }
 }
 

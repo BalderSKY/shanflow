@@ -23,6 +23,7 @@ export interface CodexEngineDeps {
   appTools?: AppToolHost | undefined
   guidedThreads?: GuidedThreads | undefined
   launch?: LaunchOverrides | undefined
+  folderGone?: ((cwd: string) => boolean) | undefined
   remoteIntent?: RemoteIntentStore | undefined
   modelsFile?: string | undefined
   modelWindows?: (() => Map<string, number>) | undefined

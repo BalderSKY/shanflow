@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { query, type PermissionResult, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { PermissionResult, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { McpServerStatus } from '@shared/protocol'
 import type { McpRosterHandle, McpRosterHandleParams } from '../ports'
 import { APP_MCP_SERVERS } from '../app-mcp-names'
 import { makeClaudeSpawn, resolveClaudeBinary, sdkSpawnEnv } from './env'
+import { startClaude } from './start-claude'
 import { mcpAuthenticate, mcpClearAuth } from './mcp-auth'
 import { logger } from '../platform/logger'
 import { isTimeout, withTimeout } from '../platform/with-timeout'
@@ -25,12 +26,12 @@ export function openMcpRosterHandle({ cwd, disabledMcpjson, connectorsOff, env }
   const abort = new AbortController()
   let release: () => void = () => {}
   const closed = new Promise<void>((r) => (release = r))
-  const q = query({
+  const opened = startClaude({
     prompt: neverYields(closed),
     options: {
       cwd,
       settingSources: ['user', 'project', 'local'],
-      settings: { disabledMcpjsonServers: disabledMcpjson, ...(connectorsOff ? { disableClaudeAiConnectors: true } : {}) },
+      settings: { disableAllHooks: true, disabledMcpjsonServers: disabledMcpjson, ...(connectorsOff ? { disableClaudeAiConnectors: true } : {}) },
       settingsDelivery: 'initialize',
       persistSession: false,
       canUseTool: deny,
@@ -42,13 +43,13 @@ export function openMcpRosterHandle({ cwd, disabledMcpjson, connectorsOff, env }
   })
   void (async () => {
     try {
-      for await (const _ of q) void _
+      for await (const _ of await opened) void _
     } catch {
     }
   })()
 
   const status = async (): Promise<McpServerStatus[]> =>
-    (await q.mcpServerStatus()).filter((s) => !APP_MCP_SERVERS.has(s.name))
+    (await (await opened).mcpServerStatus()).filter((s) => !APP_MCP_SERVERS.has(s.name))
 
   return {
     status,
@@ -69,13 +70,13 @@ export function openMcpRosterHandle({ cwd, disabledMcpjson, connectorsOff, env }
       log.debug(`roster: ${roster.map((s) => `${s.name}=${s.status}`).join(', ')}`)
       return roster
     },
-    toggle: (name, enabled) => q.toggleMcpServer(name, enabled),
-    reconnect: (name) => q.reconnectMcpServer(name),
-    authenticate: (name) => mcpAuthenticate(q, name),
-    clearAuth: (name) => mcpClearAuth(q, name),
+    toggle: async (name, enabled) => (await opened).toggleMcpServer(name, enabled),
+    reconnect: async (name) => (await opened).reconnectMcpServer(name),
+    authenticate: async (name) => mcpAuthenticate(await opened, name),
+    clearAuth: async (name) => mcpClearAuth(await opened, name),
     close: () => {
       release()
-      q.close()
+      void opened.then((q) => q.close()).catch(() => undefined)
       abort.abort()
     }
   }

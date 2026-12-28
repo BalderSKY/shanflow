@@ -44,6 +44,7 @@ export interface ProjectAdminHost {
 
 type ProjectAdminPorts = Pick<
   Ports,
+  | 'agent'
   | 'browser'
   | 'claudeRules'
   | 'folders'
@@ -103,6 +104,8 @@ export class ProjectAdmin {
   public listProjects(): Project[] {
     return this.ports.projectStore.listProjects()
   }
+
+  public noteFolder = async (picked: string): Promise<void> => this.ports.agent.noteShippedSettings?.(realPathOr(picked), this.listProjects().map((p) => p.path))
 
   public addProject(picked: string): Project {
     const path = realPathOr(picked)

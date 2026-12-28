@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import {
-  query,
-  type CanUseTool,
-  type HookCallback,
-  type Options,
-  type Query,
-  type SDKMessage,
-  type SDKPartialAssistantMessage,
-  type SDKResultSuccess,
-  type SDKUserMessage
+import type {
+  CanUseTool,
+  HookCallback,
+  Options,
+  Query,
+  SDKMessage,
+  SDKPartialAssistantMessage,
+  SDKResultMessage,
+  SDKResultSuccess,
+  SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
 import { asideImages, modelLabelFromRaw, type AsideQuestion } from '@shared/protocol'
 import type { AsideFork, AsideForkParams, AsideStream } from '../ports/aside-fork'
@@ -20,14 +20,16 @@ import { AsideFolders } from './aside-folders'
 import { AsideToolPolicy } from './aside-tool-policy'
 import { createBrowserServer } from './browser-tools'
 import { loginShellEnvReady } from './env'
+import { startClaude } from './start-claude'
 import { createMessageBus } from './message-bus'
-import { buildUserMessage } from './messages'
+import { buildUserMessage, resultOnlyReadNotice } from './messages'
 import { STUCK_MCP_SERVERS, mcpGateNeeded, waitForMcpReady } from './mcp-ready'
 import { sdkErrorCode } from './sdk-error-code'
 import { createTerminalServer } from './terminal-tools'
 import { createComputerServer } from './computer-tools'
 import { createChromeExtServer } from './chrome-ext-tools'
 import { createBoardServer } from './board-tools'
+import { createSessionMapServer } from './session-map-tools'
 import { buildTurnOptions, turnSpawnEnv } from './turn/options'
 
 const log = logger('agent/aside-fork')
@@ -78,6 +80,7 @@ export function inertSessionOptions(
       computer: createComputerServer(params.appTools, params.sessionId),
       chromeExt: params.chromeExtension ? createChromeExtServer(params.appTools, params.sessionId) : undefined,
       board: params.board ? createBoardServer(params.appTools, params.sessionId) : undefined,
+      sessionMap: params.sessionMap ? createSessionMapServer(params.appTools, params.sessionId) : undefined,
       abort,
       onStderr,
       onCompactSummary: () => undefined
@@ -187,7 +190,7 @@ export class SdkAsideFork implements AsideFork {
       this.stderrTail = (this.stderrTail + chunk).slice(-2000)
     }
     const options = asideForkOptions(this.params, this.abort, onStderr, this.policy)
-    const handle = query({ prompt: this.input.iterable, options })
+    const handle = await startClaude({ prompt: this.input.iterable, options })
     this.handle = handle
     void this.consume(handle)
     const outcome = !mcpGateNeeded(options.env ?? {}) ? 'ready' : await waitForMcpReady({
@@ -217,7 +220,13 @@ export class SdkAsideFork implements AsideFork {
     if (!open) return
     if (m.type === 'stream_event' && m.parent_tool_use_id === null) streamText(open, m.event)
     else if (m.type === 'assistant' && m.parent_tool_use_id === null) collectTexts(open, m.message.content)
-    else if (m.type === 'result') open.settle(m.subtype === 'success' ? answerOf(open, m.usage) : null)
+    else if (m.type === 'result' && !resultOnlyReadNotice(m)) this.settle(open, m)
+  }
+
+  private settle(open: OpenAsk, m: SDKResultMessage): void {
+    const answer = m.subtype === 'success' ? answerOf(open, m.usage) : null
+    if (!answer) log.warn(`${this.tag} aside fork gave no answer (${m.subtype}, turns ${m.num_turns})`)
+    open.settle(answer)
   }
 }
 

@@ -120,6 +120,10 @@ export class EngineTranscripts implements TranscriptStore {
     return !!this.owner(agentSessionId) || this.claude.transcriptExists(projectPath, agentSessionId)
   }
 
+  public conversationGone(projectPath: string, agentSessionId: string): boolean {
+    return !this.owner(agentSessionId) && !!this.claude.conversationGone?.(projectPath, agentSessionId)
+  }
+
   public moveTranscript(fromPath: string, toPath: string, agentSessionId: string): boolean {
     return !!this.owner(agentSessionId) || this.claude.moveTranscript(fromPath, toPath, agentSessionId)
   }

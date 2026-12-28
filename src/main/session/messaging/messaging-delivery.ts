@@ -10,10 +10,11 @@ import type {
   QuestionAnswer
 } from '@shared/protocol'
 import type { AgentRun, OwnQueued, PeerSendOptions, Ports, SteerControl } from '../../ports'
-import type { SendExtras, SteerPush } from '../turn/turn-dispatch'
 import type { RecoveredSteer } from '../turn/turn-events'
 import type { MessagingBroker } from './messaging'
-import type { AgentSessionRow, SessionStarts, StartRequest } from './cross-session-tools'
+import type { SessionStarts, StartRequest } from './cross-session-tools'
+import type { AgentSessionRow } from './session-list'
+import type { TurnHost, TurnStarter } from './turn-host'
 import { unavailableCheck, type EngineUnavailablePorts } from './engine-unavailable'
 import { UnifiedQueue } from './message-queue'
 import { InboxTracker } from './inbox-tracker'
@@ -31,25 +32,7 @@ export type { QueuedMessage } from './message-queue'
 
 const dlog = logger('messaging-delivery')
 
-export interface TurnHost {
-  isMidTurn(sessionId: string): boolean
-  isStopped(sessionId: string): boolean
-  liftStop(sessionId: string): void
-  hasOpenGate(sessionId: string): boolean
-  liveRun(sessionId: string): AgentRun | undefined
-  turnTargetHint(sessionId: string): string | undefined
-  isSendTrusted(fromSessionId: string, targetId: string, allApplies: boolean): boolean
-  isBypass(sessionId: string): boolean
-}
-
-export interface TurnStarter {
-  runTurn(sessionId: string, prompt: string, perCall: OptionOverrides, images?: PromptImage[]): void
-  sendPrompt(sessionId: string, prompt: string, overrides?: OptionOverrides, extras?: SendExtras): Promise<unknown>
-  pushSteer(steering: SteerControl, steer: SteerPush): Promise<void>
-  mirrorPrompt(sessionId: string, text: string, ids: string[]): void
-}
-
-type MessageHubPorts = Pick<Ports, 'sessionStore' | 'chatStore' | 'answeredQuestions' | 'projectStore' | 'remoteBridge' | 'settings' | 'staging' | 'queues'> &
+type MessageHubPorts = Pick<Ports, 'sessionStore' | 'chatStore' | 'answeredQuestions' | 'projectStore' | 'remoteBridge' | 'settings' | 'staging' | 'queues' | 'boards'> &
   EngineUnavailablePorts
 
 export class MessageHub {
@@ -71,7 +54,7 @@ export class MessageHub {
     private messaging: MessagingBroker,
     private host: TurnHost
   ) {
-    this.queue = new UnifiedQueue(emit, (id) => host.isStopped(id), ports.queues)
+    this.queue = new UnifiedQueue(emit, (id) => host.queueHold.holdsQueue(id), ports.queues)
     const unavailable = unavailableCheck(ports, host)
     this.delivery = new MessageDelivery({
       emit,
@@ -176,7 +159,11 @@ export class MessageHub {
   }
 
   public listSessionsForAgent(fromSessionId: string, query?: string): AgentSessionRow[] {
-    return this.sends.listSessionsForAgent(fromSessionId, query)
+    return this.sends.sessionsFor(fromSessionId, query).rows
+  }
+
+  public sessionListNote(fromSessionId: string): string | undefined {
+    return this.sends.sessionsFor(fromSessionId).note
   }
 
   public sendMessage(fromSessionId: string, target: string, body: string, options?: PeerSendOptions): Promise<string> {
@@ -203,6 +190,14 @@ export class MessageHub {
   public enqueuePrompt(sessionId: string, item: Omit<OwnQueued, 'seq'>): void {
     this.queue.enqueueOwn(sessionId, item)
     if (!this.prompted.has(sessionId)) this.flushQueue(sessionId)
+  }
+
+  public steerSent(sessionId: string, steer: RecoveredSteer): void {
+    this.delivery.steerSent(sessionId, steer)
+  }
+
+  public steerFolded(sessionId: string, clientMsgId: string): void {
+    this.delivery.steerFolded(sessionId, clientMsgId)
   }
 
   public parkRecoveredSteer(sessionId: string, steer: RecoveredSteer): void {
@@ -266,7 +261,7 @@ export class MessageHub {
   }
 
   public setQueuePaused(sessionId: string, paused: boolean): void {
-    if (!paused) this.host.liftStop(sessionId)
+    if (!paused) this.host.queueHold.liftStop(sessionId)
     this.queue.setPaused(sessionId, paused, () => this.flushQueue(sessionId))
   }
 

@@ -33,6 +33,8 @@ export interface SessionSetup {
   extraDirs?: string[] | undefined
 }
 
+export const NOTHING_TO_FORK = 'nothing-to-fork'
+
 export interface SessionApi {
   listSessions(open?: string): Promise<Session[]>
   listRunning(): Promise<string[]>

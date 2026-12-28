@@ -4,7 +4,7 @@ import type { AgentEvent } from '@shared/protocol'
 import { bareCommand } from '@shared/slash-commands'
 import type { StartTurnParams } from '../ports'
 import type { ActiveTurns } from './active-turns'
-import { classifyRpcError } from './errors'
+import { classifyRpcError, ConversationUnknownError } from './errors'
 import { TURN_ID_WAIT_MS } from './run-hosts'
 import type { RpcConnection } from './server/rpc'
 import type { ThreadOpener } from './thread-open'
@@ -62,7 +62,11 @@ async function promptRun(run: RunStart, host: StartHost): Promise<string | undef
 async function compactRun(run: RunStart, host: StartHost): Promise<string | undefined | null> {
   const { resume } = run.params
   if (resume === undefined || !isCodexAgentSessionId(resume)) return skipCompact(run)
-  const ready = await run.opener.ready(host)
+  const ready = await run.opener.ready(host).catch((err: unknown) => {
+    if (err instanceof ConversationUnknownError) return null
+    throw err
+  })
+  if (ready === null) return skipCompact(run)
   if (!ready) return undefined
   if (!(await hasTurn(ready.handle.rpc, ready.threadId))) return skipCompact(run)
   const turnId = await startCompactTurn(ready.handle.rpc, ready.threadId, host, run.activeTurns)

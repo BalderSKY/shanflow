@@ -44,7 +44,8 @@ export function reviewEmptyLine(o: {
 }, t: T = getT()): string | null {
   if (!o.branchScoped) {
     if (o.workingSummary && !o.workingSummary.isGit) return t('review.empty.notGit')
-    return o.fileCount === 0 ? t('review.empty.noChanges') : null
+    if (o.fileCount > 0) return null
+    return t(o.workingSummary?.unreadable ? 'review.empty.unreadable' : 'review.empty.noChanges')
   }
   if (o.branchChanges == null)
     return o.branch ? t('review.empty.comparingBranch', { branch: o.branch, base: o.base }) : t('review.empty.comparing', { base: o.base })
@@ -54,6 +55,7 @@ export function reviewEmptyLine(o: {
       : t('review.empty.noCommonHistory', { base: o.branchChanges.base })
   }
   if (o.fileCount > 0) return null
+  if (o.branchChanges.summary.unreadable) return t('review.empty.unreadable')
   return o.branch ? t('review.empty.noChangesOnBranch', { branch: o.branch }) : t('review.empty.noChangesOnThisBranch')
 }
 

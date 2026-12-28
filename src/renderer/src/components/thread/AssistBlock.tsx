@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { memo, useEffect, useRef, useState } from 'react'
 import { useStore, type ThreadItem } from '../../store'
+import { isNewConversation } from '../../thread/new-conversation'
 import { assistantText, settleStaleThinking } from './blocks'
 import { CoveredContext, DepartureContext, useHiddenThinking } from './hooks/useThinkingDeparture'
 import { TurnFoot } from './turn/TurnFoot'
@@ -60,7 +61,7 @@ function upToRevealing(items: ThreadItem[], revealing: ReadonlySet<string>): Thr
   return at < 0 ? items : items.slice(0, at + 1)
 }
 
-const isAfterTurn = (it: ThreadItem): boolean => it.role === 'nestRecord' || it.role === 'carried' || isCompaction(it)
+const isAfterTurn = (it: ThreadItem): boolean => it.role === 'nestRecord' || it.role === 'carried' || isCompaction(it) || isNewConversation(it)
 
 const hasFoot = (rows: number, review: string | undefined): boolean => rows > 0 || !!review
 const stretchEnd = (trailing: ThreadItem[]): StretchEnd => (trailing.length ? 'closed' : 'open')

@@ -25,5 +25,6 @@ export const fileViewerBridge: FileViewerApi = {
 
   onFileOpen: listen<FileOpenRequest>(CHANNELS.fileOpen),
   onFindResult: listen<FindResult>(CHANNELS.findResult),
-  onFileChanged: listen<FileChanged>(CHANNELS.fileChanged)
+  onFileChanged: listen<FileChanged>(CHANNELS.fileChanged),
+  onDemoBlocked: listen<number>(CHANNELS.demoBlocked)
 }

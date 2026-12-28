@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { AgentEngine, EngineState, ExternalEngine, ModelId, OptionOverrides, SupportedModel, ThinkingMode } from '@shared/protocol'
+import type { AgentEngine, EngineState, ExternalEngine, ModelId, OptionOverrides, PermissionMode, SupportedModel, ThinkingMode } from '@shared/protocol'
 import { nominalContextWindow, priceVsOpus } from '@shared/protocol'
 import { ENGINES, ENGINE_IDS, EXTERNAL_ENGINES, isExternalEngine, modelEngine, sessionEngine } from '@shared/engines'
 import { engineDefaults, type AppTier } from '@shared/options'
@@ -100,3 +100,5 @@ export function upSwitchBurns(engine: AgentEngine, from: ModelId, to: ModelId, c
 export function pillModel(s: ModelPillState): ModelId {
   return s.effectiveOptions(s.activeId, newEngineView(s)).model
 }
+
+export const pillMode = (s: ModelPillState): PermissionMode => s.effectiveOptions(s.activeId, newEngineView(s)).permissionMode

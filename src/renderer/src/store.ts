@@ -5,7 +5,6 @@ import { applyTheme, resolveTheme, applyDensity } from './store/helpers'
 import { createHandleEvent, createHandleEvents } from './store/events'
 import { applyDocZoom, applyFontSizes } from './fontScale'
 import { applyMutedContrast } from './mutedContrast'
-import { seedSendTrust } from './store/slices/messaging'
 import { createWorkspaceSlice } from './store/slices/workspace'
 import { createSessionsSlice } from './store/slices/sessions'
 import { createTurnSlice } from './store/slices/turn'
@@ -14,7 +13,7 @@ import { createReviewSlice } from './store/slices/review'
 import { createChangesPlaceSlice } from './store/slices/changes-place'
 import { createFilesPlaceSlice } from './store/slices/files-place'
 import { createReviewVcsSlice } from './store/slices/review-vcs'
-import { createMessagingSlice } from './store/slices/messaging'
+import { createMessagingSlice, seedSendTrust } from './store/slices/messaging'
 import { createQueueSlice } from './store/slices/queue'
 import { createComposerSlice } from './store/slices/composer'
 import { createAsidesSlice } from './store/slices/asides'
@@ -67,6 +66,8 @@ import { createSchedulesSlice } from './store/slices/schedules'
 import { createBoardSlice } from './store/slices/board'
 import { createRequestsSlice } from './store/slices/requests'
 import { createBoardSurfaceSlice } from './store/slices/board-surface'
+import { createSessionMapSurfaceSlice } from './store/slices/session-map-surface'
+import { createMessagesPanelSlice } from './store/slices/messages-panel'
 import { createPlacementsSlice } from './store/slices/placements'
 import { createToolWindowsSlice } from './store/slices/tool-windows'
 import { createThreadSnapSlice } from './store/slices/thread-snap'
@@ -174,6 +175,8 @@ export const useStore = create<State>((set, get, store) => ({
   ...createBoardSlice(set, get, store),
   ...createRequestsSlice(set, get, store),
   ...createBoardSurfaceSlice(set, get, store),
+  ...createSessionMapSurfaceSlice(set, get, store),
+  ...createMessagesPanelSlice(set, get, store),
   ...createPlacementsSlice(set, get, store),
   ...createToolWindowsSlice(set, get, store),
   ...createThreadSnapSlice(set, get, store),
@@ -202,9 +205,7 @@ export const useStore = create<State>((set, get, store) => ({
       .sort((a, b) => b.lastActiveAt - a.lastActiveAt)[0]
     const landing: View = projects.length === 0 ? 'firstrun' : lastActive ? 'session' : 'new'
 
-    const resumedProject = lastActive
-      ? projects.find((p) => p.id === lastActive.projectId)
-      : undefined
+    const resumedProject = lastActive ? projects.find((p) => p.id === lastActive.projectId) : undefined
     const activeWorkspaceId = resumedProject?.workspaceId ?? workspaceTabs.activeId
 
     set({

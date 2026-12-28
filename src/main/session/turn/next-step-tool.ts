@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { z } from 'zod'
 import { parseNextStep } from '@shared/next-step'
-import type { AppToolDef, AppToolServer } from '../../ports'
+import type { AppToolDef, AppToolReply, AppToolServer } from '../../ports'
 import { MESSAGE_BUS_SERVER } from '../../app-mcp-names'
+import type { BoardWaits } from '../board/board-waits'
 
 const MAX_ASK = 100
 const MAX_RECAP = 300
@@ -100,11 +101,21 @@ export function wrapUpReply(args: Record<string, unknown>): string {
   return [head, ...advice(args), shown ? CLOSE_SHOWN : CLOSE_NOT_SHOWN].join('\n')
 }
 
-export function nextStepToolServer(): AppToolServer {
+const alreadyAsked = (itemNumber: number): AppToolReply => ({
+  text: `Not shown yet: #${itemNumber}'s approval is already asked on the board. If your question is a different one, call wrap_up again with it now. If not, write your closing message.`,
+  error: 'already_asked'
+})
+
+function answer(origin: string, args: Record<string, unknown>, waits: Pick<BoardWaits, 'take'> | undefined): string | AppToolReply {
+  const waiting = parseNextStep(args)?.ask === undefined ? undefined : waits?.take(origin)
+  return waiting === undefined ? wrapUpReply(args) : alreadyAsked(waiting)
+}
+
+export function nextStepToolServer(waits?: Pick<BoardWaits, 'take'>): AppToolServer {
   return {
     name: MESSAGE_BUS_SERVER,
     tools: WRAP_UP_TOOLS,
-    call: async (_origin, tool, args) =>
-      tool === 'wrap_up' ? wrapUpReply(args) : `Error: unknown tool "${tool}" on ${MESSAGE_BUS_SERVER}.`
+    call: async (origin, tool, args) =>
+      tool === 'wrap_up' ? answer(origin, args, waits) : `Error: unknown tool "${tool}" on ${MESSAGE_BUS_SERVER}.`
   }
 }

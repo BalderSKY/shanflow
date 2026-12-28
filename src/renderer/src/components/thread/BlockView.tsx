@@ -9,6 +9,7 @@ import { RewindMark } from './turn/RewindMark'
 import { ReportTurn } from './turn/ReportTurn'
 import { UserTurn } from './turn/UserTurn'
 import { AnswerCard } from './gates/AnswerCard'
+import { UnaskedNote } from './gates/UnaskedNote'
 import { RepeatFold } from './turn/ScheduledFrame'
 import { sameItems } from './units'
 import type { NextReply } from './turn/next-step'
@@ -49,6 +50,14 @@ function sameProps(a: Props, b: Props): boolean {
   )
 }
 
+function PromptRow({ item, folded, reply }: Pick<Props, 'folded' | 'reply'> & { item: Extract<Block, { kind: 'user' }>['item'] }) {
+  if (item.nest?.kind === 'report') return <ReportTurn item={item} />
+  if (item.answer) return <AnswerCard {...item.answer} at={item.at} />
+  if (item.board) return <BoardReviewRow id={item.id} note={item.board} images={item.images} />
+  const turn = <UserTurn item={item} reply={reply} />
+  return folded ? <RepeatFold item={item}>{turn}</RepeatFold> : turn
+}
+
 export const BlockView = memo(function BlockView({
   block,
   meta,
@@ -69,11 +78,13 @@ export const BlockView = memo(function BlockView({
       </>
     )
   if (block.kind === 'user') {
-    if (block.item.nest?.kind === 'report') return <ReportTurn item={block.item} />
-    if (block.item.answer) return <AnswerCard {...block.item.answer} at={block.item.at} />
-    if (block.item.board) return <BoardReviewRow id={block.item.id} note={block.item.board} />
-    const turn = <UserTurn item={block.item} reply={reply} />
-    return folded ? <RepeatFold item={block.item}>{turn}</RepeatFold> : turn
+    const { commandsUnasked } = block.item
+    return (
+      <>
+        <PromptRow item={block.item} folded={folded} reply={reply} />
+        {commandsUnasked && <UnaskedNote mode={commandsUnasked} />}
+      </>
+    )
   }
   const { items } = block
   return (

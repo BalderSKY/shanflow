@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { query, type AccountInfo, type ModelInfo, type Query } from '@anthropic-ai/claude-agent-sdk'
+import type { AccountInfo, ModelInfo, Query } from '@anthropic-ai/claude-agent-sdk'
 import {
   modelVersion,
   type ClaudeAccount,
@@ -10,6 +10,7 @@ import {
 } from '@shared/protocol'
 import { listedModel } from '@shared/session-words'
 import { resolveClaudeBinary, sdkSpawnEnv } from './env'
+import { startClaude } from './start-claude'
 import { withModelLabels } from './model-labels'
 import { withCuratedLegacy } from './curated-legacy'
 import type { PlanUsageMemory, SdkUsageResponse } from './plan-usage'
@@ -173,10 +174,11 @@ async function probeSupportedModels(cwd: string, planUsage: PlanUsageMemory): Pr
   const gen = generation
   const stale = (): boolean => gen !== generation
   try {
-    const handle = query({
+    const handle = await startClaude({
       prompt: 'noop',
       options: {
         cwd,
+        settingSources: ['user'],
         model: 'haiku',
         thinking: { type: 'disabled' },
         persistSession: false,

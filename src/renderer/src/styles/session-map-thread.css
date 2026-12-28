@@ -1,0 +1,78 @@
+/* Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0. */
+.smt-row .act-h:has(> .smt-line) {
+  align-items: flex-start;
+  height: auto;
+  padding: calc((max(var(--row-h), calc(1lh + 6px)) - 1lh) / 2) 0;
+}
+.smt-row .act-h:has(> .smt-line) > :is(.act-tool, .act-status, .fold-chev) {
+  align-self: flex-start;
+  height: 1lh;
+}
+.smt-row .fold-chev {
+  font: inherit;
+}
+.smt-line {
+  color: var(--text-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.smt-tail {
+  color: var(--text-3);
+}
+.smt-show {
+  margin-left: 8px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.smt-show:hover {
+  color: var(--text);
+}
+.smt-list {
+  display: grid;
+  grid-template-columns: minmax(76px, max-content) minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 2px 0 6px 12px;
+  color: var(--text-2);
+  font-size: var(--fs-read);
+  line-height: var(--lh-ui);
+}
+.smt-change {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding: 4px 8px;
+  border-radius: var(--r-2);
+}
+.smt-change[role='button'] {
+  cursor: pointer;
+}
+.smt-change[role='button']:hover {
+  background: var(--surface-hover);
+}
+.smt-what,
+.smt-before {
+  overflow-wrap: anywhere;
+}
+.smt-said {
+  color: var(--text);
+}
+.smt-before {
+  grid-column: 2;
+  color: var(--text-3);
+}
+.smt-all {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.smt-all:hover {
+  color: var(--text);
+}

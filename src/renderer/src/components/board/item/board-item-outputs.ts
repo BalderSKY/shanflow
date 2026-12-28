@@ -40,6 +40,8 @@ function addOutputs(rows: BoardThingRow[], outputs: readonly BoardOutput[], stag
   return rows
 }
 
+export const boardThingKey = ({ thing, numbers }: BoardThingRow): string => (numbers.length ? numbers.join() : JSON.stringify(thing))
+
 export const boardStageThings = (record: BoardStageRecord): BoardThingRow[] => addOutputs([], record.outputs)
 
 export function boardThingRows(board: Board, item: BoardItem): BoardThingRow[] {
@@ -47,6 +49,24 @@ export function boardThingRows(board: Board, item: BoardItem): BoardThingRow[] {
   for (const stage of [...board.stages].reverse()) addOutputs(rows, boardStageRecord(item, stage.id).outputs, stage.name)
   for (const linked of item.links.map(boardLinkedOutput)) if (linked && linked.kind !== 'text') addThing(rows, linked, [])
   return rows
+}
+
+export type BoardRowOf<K extends BoardThing['kind']> = BoardThingRow & { thing: Extract<BoardThing, { kind: K }> }
+export type BoardGroup = { kind: 'tests'; rows: BoardRowOf<'tests'>[] } | { kind: 'commit'; rows: BoardRowOf<'commit'>[] }
+
+const newestNumber = ({ numbers }: BoardThingRow): number => Math.max(0, ...numbers)
+
+function newestOf<K extends BoardThing['kind']>(all: readonly BoardThingRow[], kind: K): BoardRowOf<K>[] {
+  return all.filter((row): row is BoardRowOf<K> => row.thing.kind === kind).sort((a, b) => newestNumber(b) - newestNumber(a))
+}
+
+export function boardGroupsApart(all: readonly BoardThingRow[]): { rows: readonly BoardThingRow[]; groups: BoardGroup[] } {
+  const kinds: BoardGroup[] = [
+    { kind: 'tests', rows: newestOf(all, 'tests') },
+    { kind: 'commit', rows: newestOf(all, 'commit') }
+  ]
+  const groups = kinds.filter((group) => group.rows.length > 1)
+  return { rows: all.filter((row) => !groups.some((group) => group.kind === row.thing.kind)), groups }
 }
 
 export interface BoardRequestName {

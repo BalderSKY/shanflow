@@ -2,6 +2,7 @@
 import type { AgentEvent, ExpiredCard, GateCancelReason } from '@shared/protocol'
 
 export function abortReason(signal: AbortSignal): GateCancelReason {
+  if (signal.reason === 'set-aside') return 'set-aside'
   return signal.reason === 'resolved' || signal.reason === 'error' ? 'resolved' : 'turn-ended'
 }
 

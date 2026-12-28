@@ -11,7 +11,7 @@ import { Facts } from '../lib/FactDot'
 import { getT, useT } from '../../i18n'
 import { NODE, withNodes } from '../../i18n/rich'
 
-export type RunState = 'running' | 'stalled' | 'done' | 'blocked' | 'stopped'
+export type RunState = 'running' | 'stalled' | 'done' | 'failed' | 'stopped'
 
 export function deriveRunState(
   t: SessionTask | undefined,
@@ -20,12 +20,12 @@ export function deriveRunState(
 ): RunState {
   if (!t) {
     if (cardStatus === 'run') return 'running'
-    if (cardStatus === 'fail') return 'blocked'
+    if (cardStatus === 'fail') return 'failed'
     return 'done'
   }
   const end = taskEndState(t)
   if (end === 'live') return taskStalled(t, now) ? 'stalled' : 'running'
-  return end === 'failed' ? 'blocked' : end
+  return end
 }
 
 function stateReading(runState: RunState, elapsedMs: number | undefined, idleMs: number | undefined): string {
@@ -42,8 +42,8 @@ function stateReading(runState: RunState, elapsedMs: number | undefined, idleMs:
     }
     case 'done':
       return took ? t('schedules.bg.state.doneIn', { time: took }) : t('common.done')
-    case 'blocked':
-      return took ? t('schedules.bg.state.blockedIn', { time: took }) : t('schedules.bg.state.blocked')
+    case 'failed':
+      return took ? t('schedules.bg.state.failedIn', { time: took }) : t('schedules.run.failed')
     case 'stopped':
       return took ? t('schedules.bg.state.stoppedIn', { time: took }) : t('schedules.run.stopped')
   }
@@ -67,7 +67,7 @@ export function BgTaskMeta({
   const t = useT()
   return (
     <div className="bt-meta">
-      <span className={`bt-state${runState === 'blocked' ? ' bad' : ''}`}>
+      <span className={`bt-state${runState === 'failed' ? ' bad' : ''}`}>
         <span className="mk" aria-hidden="true">
           <StateMark runState={runState} />
         </span>
@@ -88,7 +88,7 @@ function StateMark({ runState }: { runState: RunState }) {
       return <span className="ring" />
     case 'done':
       return <DoneTick />
-    case 'blocked':
+    case 'failed':
       return <CrossMark />
     case 'stopped':
       return <span className="sq" />
@@ -230,19 +230,19 @@ function BgTaskResult({
       </div>
     )
   }
-  const blocked = runState === 'blocked'
-  const body = result ?? (blocked ? (liveTask?.error ?? t('schedules.bg.result.blockedBody')) : resultFallback(kind))
+  const failed = runState === 'failed'
+  const body = result ?? (failed ? (liveTask?.error ?? t('schedules.bg.result.failedBody')) : resultFallback(kind))
   return (
     <details
-      className={`bt-result${blocked ? ' blocked' : ''}`}
+      className={`bt-result${failed ? ' failed' : ''}`}
       ref={(el) => void (resultRef.current = el)}
-      open={resultOpen ?? blocked}
+      open={resultOpen ?? failed}
       onToggle={(e) => onResultToggle(e.currentTarget.open)}
     >
       <summary>
         <Chev />
         <span className="eyebrow">
-          {t(blocked ? 'schedules.bg.state.blocked' : runState === 'stopped' ? 'schedules.run.stopped' : 'schedules.bg.result.returned')}
+          {t(failed ? 'schedules.run.failed' : runState === 'stopped' ? 'schedules.run.stopped' : 'schedules.bg.result.returned')}
         </span>
         {formatDuration(settledMs) && <span className="rmeta">{formatDuration(settledMs)}</span>}
       </summary>

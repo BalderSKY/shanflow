@@ -14,8 +14,8 @@ import {
 import { familyRelation } from '@shared/nesting'
 import type { PeerSendOptions, Ports } from '../../ports'
 import type { ConfirmVerdict, MessagingBroker, SendDraft } from './messaging'
-import type { AgentSessionRow } from './cross-session-tools'
-import type { TurnHost } from './messaging-delivery'
+import { agentSessionList, type AgentSessionList } from './session-list'
+import type { TurnHost } from './turn-host'
 import { UnifiedQueue, type QueuedMessage } from './message-queue'
 import type { PeerLoopGuard } from './peer-loop-guard'
 import type { UnavailableCheck } from './engine-unavailable'
@@ -86,15 +86,12 @@ export class SendResolver {
     return { picked: pickTarget(target, candidates, pinned), pinned, candidates }
   }
 
-  public listSessionsForAgent(fromSessionId: string, query?: string): AgentSessionRow[] {
-    const from = this.deps.ports.sessionStore.getSession(fromSessionId)
-    if (!from) return []
-    const q = (query ?? '').trim().toLowerCase()
-    return this.reachableSessions(from)
-      .filter((s) => !q || s.title.toLowerCase().includes(q))
-      .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-      .slice(0, 10)
-      .map((s) => ({ id: s.id, title: s.title, lastActive: s.lastActiveAt }))
+  public sessionsFor(fromSessionId: string, query?: string): AgentSessionList {
+    const { ports, host } = this.deps
+    const from = ports.sessionStore.getSession(fromSessionId)
+    if (!from) return { rows: [] }
+    const getSession = (id: string): Session | undefined => ports.sessionStore.getSession(id)
+    return agentSessionList({ from, reachable: this.reachableSessions(from), map: host.sessionMap?.(from.projectId), getSession, query })
   }
 
   private toCandidate(s: Session): MsgCandidate {

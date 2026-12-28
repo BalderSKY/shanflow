@@ -6,6 +6,7 @@ import { shellState } from '../../components/dock/terminal/shellState'
 import { disposeHost } from '../../components/dock/terminal/termHosts'
 import { SmartRunRowView } from '../../components/smartrun/SmartRunRowView'
 import { GroupHead, NewTerminalRow } from '../../components/dock/terminal/GroupHead'
+import { OPEN_NOTE } from '../../components/dock/terminal/openNote'
 import { runRunning, runningFirst, shellRunning } from '../../components/dock/terminal/runningFirst'
 import { asksFirst } from '../../components/smartrun/runMeta'
 import { clearRunPending, markRunPending, selectInWindow, useTerminalWindow } from './terminalWindowState'
@@ -13,13 +14,6 @@ import type { MessageKey } from '@shared/i18n'
 import { getT, useT } from '../../i18n'
 
 const NOTE_MS = 4000
-
-const OPEN_NOTE: Record<string, MessageKey> = {
-  limit: 'files.terminal.note.limit',
-  'no-pty': 'files.terminal.note.noPty',
-  'spawn-failed': 'files.terminal.note.spawnFailed',
-  'session-not-found': 'files.terminal.note.notReady'
-}
 
 export function runSmartRunInWindow(run: SmartRunView): void {
   markRunPending(run.id, 'starting')
@@ -53,7 +47,7 @@ export function TerminalWindowList(): React.JSX.Element {
     if (!scope) return
     const res = await window.api.openTerminal(scope.sessionId, { cols: 80, rows: 24 }).catch(() => null)
     if (res && 'terminalId' in res) selectInWindow({ kind: 'shell', id: res.terminalId })
-    else setNote(OPEN_NOTE[res?.reason ?? 'no-pty'] ?? null)
+    else setNote(OPEN_NOTE[res?.reason ?? 'no-pty'])
   }
 
   return (

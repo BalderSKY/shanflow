@@ -52,6 +52,7 @@ export const ENGINES: Readonly<Record<AgentEngine, EngineEntry>> = {
       skills: 'claude-disk',
       mcp: 'claude-disk',
       asides: true,
+      keepsReadOnly: true,
       rewind: true,
       restoreFiles: true,
       fork: true,
@@ -61,7 +62,7 @@ export const ENGINES: Readonly<Record<AgentEngine, EngineEntry>> = {
       nests: true,
       subAgents: true,
       unsend: true,
-      stopEnds: 'moved-commands',
+      stopEnds: false,
       idleCompact: true,
       remote: 'claude-bridge'
     }
@@ -75,13 +76,14 @@ export const ENGINES: Readonly<Record<AgentEngine, EngineEntry>> = {
     defaultThinking: CODEX_DEFAULT_THINKING,
     settingsKeys: { model: 'codexModel', thinking: 'codexThinking', compact: 'codexCompactAt' },
     capabilities: {
-      modes: ['default', 'acceptEdits', 'auto', 'bypass'],
+      modes: ['acceptEdits', 'auto', 'bypass'],
       liveMode: false,
       efforts: ['low', 'medium', 'high', 'extra', 'ultra', 'persistent'],
       steer: { withdrawable: false },
       skills: 'engine',
       mcp: 'engine',
       asides: true,
+      keepsReadOnly: true,
       rewind: true,
       restoreFiles: false,
       fork: true,
@@ -105,13 +107,14 @@ export const ENGINES: Readonly<Record<AgentEngine, EngineEntry>> = {
     defaultThinking: AGY_DEFAULT_THINKING,
     settingsKeys: { model: 'antigravityModel', thinking: 'antigravityThinking', compact: 'antigravityCompactAt' },
     capabilities: {
-      modes: ['default', 'acceptEdits', 'plan', 'auto', 'bypass'],
+      modes: ['default', 'auto', 'bypass'],
       liveMode: true,
       efforts: ['low', 'medium', 'high', 'extra'],
       steer: { withdrawable: false },
       skills: 'engine',
       mcp: 'none',
       asides: true,
+      keepsReadOnly: false,
       rewind: true,
       restoreFiles: false,
       fork: true,
@@ -164,6 +167,8 @@ export function isClaudeSession(s: EngineFacts): boolean {
 }
 
 export const capsOf = (e: AgentEngine): EngineCapabilities => ENGINES[e].capabilities
+
+export const forksAsText = (e: AgentEngine): boolean => e === 'antigravity'
 
 export const offersRemote = (s: EngineFacts): boolean => capsOf(sessionEngine(s)).remote !== false
 

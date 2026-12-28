@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { baseLetters, fold } from './fold'
+
 export function slugFromTask(text: string): string {
-  const slug = text
+  const slug = fold(text)
     .trim()
-    .toLowerCase()
     .split(/\s+/)
     .slice(0, 4)
     .join('-')
@@ -16,15 +17,15 @@ export function slugFromTask(text: string): string {
 }
 
 export function sanitizeName(v: string): string {
-  return v.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-+/g, '-')
+  return baseLetters(v).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-+/g, '-')
 }
 
 export function typedWorktreeName(v: string): string {
-  return v.replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '')
+  return baseLetters(v).replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '')
 }
 
 export function sanitizeBranch(v: string): string {
-  return v.replace(/[^A-Za-z0-9._/-]+/g, '-').replace(/-+/g, '-')
+  return baseLetters(v).replace(/[^A-Za-z0-9._/-]+/g, '-').replace(/-+/g, '-')
 }
 
 export const defaultWorktreeBranch = (name: string): string => `wt/${name}`
@@ -46,5 +47,5 @@ export function freeName(base: string, taken: (name: string) => boolean): string
 }
 
 export function worktreeNameFromTitle(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32).replace(/-$/, '')
+  return fold(title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32).replace(/-$/, '')
 }

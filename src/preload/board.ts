@@ -6,6 +6,7 @@ export const boardCommands: { [K in keyof BoardApi]: BridgeFn<K> } = {
   boardGet: command('boardGet'),
   boardHistory: command('boardHistory'),
   boardApply: command('boardApply'),
+  boardImages: command('boardImages'),
   boardOutputs: command('boardOutputs'),
   boardNamed: command('boardNamed'),
   showBoardOutput: command('showBoardOutput'),

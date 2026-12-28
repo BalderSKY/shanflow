@@ -4,9 +4,11 @@ export { openAsideFork } from './agent/aside-fork'
 export { claudeCrossAgents } from './agent/cross-agent-run'
 
 export { testMcpServer } from './agent/mcp-status'
-export { readMcpjsonSettingsSources, readRuleSources, readSandboxSources } from './agent/settings-sources'
+export { ownApprovals, readMcpjsonSettingsSources, readOrganizationLimit, readOwnLocalAllow, readRuleSources, readSandboxSources } from './agent/settings-sources'
 export { openMcpRosterHandle } from './agent/mcp-roster-handle'
 export { runClaudeMcpCli } from './agent/mcp-cli'
+export { acceptShippedServer, keepShippedSettingsAt, noteShippedSettings } from './agent/shipped-settings'
+export { hasProjectSettings } from './agent/own-settings'
 export { ClaudePlugins } from './agent/plugins/claude-plugins'
 
 export {

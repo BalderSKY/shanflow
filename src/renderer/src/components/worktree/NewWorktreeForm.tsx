@@ -4,19 +4,21 @@ import type { ProjectId, SessionId } from '@shared/protocol'
 import { freeName, typedWorktreeName, worktreeBranch, worktreeNameFromTitle } from '@shared/worktree-names'
 import { useStore, freeBandName, bandNameTaken } from '../../store'
 import { IsoMark, Plus } from '../icons'
+import { CleanedInput } from '../lib/CleanedInput'
 import { isComposing } from '../lib/keyboard'
 import { useModalFocus } from '../lib/overlay/useModalFocus'
 import { onEscape } from '../lib/overlay/escape'
 import { nameUsed, type WorktreeRetry } from '../../store/slices/worktree'
+import { moveHeld, moveHold } from '../../store/worktree-move'
 import type { State as AppState } from '../../store/types'
 import { trace } from '../lib/trace'
 import { BranchList } from './BranchList'
 import { nameFromBranch, type BranchChoice } from './branch-pick'
 import { CopiedLine, EngineRow, useForkEngine } from './ForkRows'
+import { MoveLine } from './MoveLine'
 import './worktree.css'
 import type { MessageKey } from '@shared/i18n'
 import { useT } from '../../i18n'
-import { NODE, withNodes } from '../../i18n/rich'
 import { Button } from '../controls'
 
 const log = trace('sidebar')
@@ -77,16 +79,6 @@ function BranchPick({ buttonRef, branch, base, existing, open, onToggle }: Branc
   )
 }
 
-function CarryLine({ carry }: { carry: number | null | undefined }) {
-  const t = useT()
-  if (!carry) return null
-  return (
-    <p className="wf-carry">
-      {withNodes(t('chrome.wt.carry', { files: NODE[0] }), <b>{t('chrome.wt.changedFiles', { count: carry })}</b>)}
-    </p>
-  )
-}
-
 const COPY: Record<'create' | 'move' | 'fork', { title: MessageKey; go: MessageKey; cls: string }> = {
   create: { title: 'chrome.palette.newWorktree', go: 'chrome.wt.create', cls: 'sheet wt-form' },
   move: { title: 'chrome.wt.moveTitle', go: 'chrome.wt.move', cls: 'sheet wt-form move' },
@@ -103,6 +95,7 @@ function Form({ projectId }: { projectId: ProjectId }) {
   const createWorktree = useStore((s) => s.createWorktree)
   const moveToWorktree = useStore((s) => s.moveToWorktree)
   const move = useStore((s) => s.wtMove)
+  const hold = useStore((s) => s.wtMove && moveHold(s, s.wtMove.sessionId))
   const fork = useStore((s) => s.wtFork)
   const kind = useStore(kindOf)
   const base = useStore((s) => baseOf(s, projectId))
@@ -113,7 +106,7 @@ function Form({ projectId }: { projectId: ProjectId }) {
   const [name, setName] = useState(() => retry?.name ?? firstName(projectId, (fork ?? move)?.sessionId))
   const [typed, setTyped] = useState(!!retry)
   const [pick, setPick] = useState<BranchChoice>(retry?.pick ?? null)
-  const [error, setError] = useState<WorktreeRetry['error'] | null>(retry?.error ?? null)
+  const [error, setError] = useState<WorktreeRetry['error']>(retry?.error ?? null)
   const [listOpen, setListOpen] = useState(false)
   const t = useT()
   const sheetRef = useRef<HTMLDivElement>(null)
@@ -121,7 +114,7 @@ function Form({ projectId }: { projectId: ProjectId }) {
   const pickRef = useRef<HTMLButtonElement>(null)
   useModalFocus(sheetRef)
   useEffect(() => {
-    if (retry?.error.field === 'branch') return (pickRef.current ?? nameRef.current!).focus()
+    if (retry?.error?.field === 'branch') return (pickRef.current ?? nameRef.current!).focus()
     nameRef.current!.focus()
     nameRef.current!.select()
   }, [])
@@ -134,7 +127,7 @@ function Form({ projectId }: { projectId: ProjectId }) {
 
   const copy = COPY[kind]
   const branch = worktreeBranch(pick, name)
-  const branchError = git?.isGit === false ? t('chrome.git.notRepo') : error?.field === 'branch' ? error.text : null
+  const branchError = git?.isGit === false ? t('chrome.git.notRepo') : error?.field === 'branch' ? error.text : hold && moveHeld(hold)
 
   const create = (): void => {
     if (!name) return selectName()
@@ -188,15 +181,15 @@ function Form({ projectId }: { projectId: ProjectId }) {
         <div className="wf-grid">
           <label className="k" htmlFor="wf-name">{t('chrome.wt.name')}</label>
           <div className="c">
-            <input
+            <CleanedInput
               ref={nameRef}
               id="wf-name"
               className="fld"
               spellCheck={false}
               autoComplete="off"
               value={name}
-              onChange={(e) => {
-                setName(typedWorktreeName(e.target.value))
+              onText={(v) => {
+                setName(typedWorktreeName(v))
                 setTyped(true)
                 setError(null)
               }}
@@ -227,7 +220,7 @@ function Form({ projectId }: { projectId: ProjectId }) {
           </div>
           {fork && <EngineRow {...forkEngine} />}
         </div>
-        {fork ? <CopiedLine fork={fork} /> : <CarryLine carry={move?.carry} />}
+        {fork ? <CopiedLine fork={fork} /> : move && <MoveLine move={move} />}
         <div className="sheet-actions">
           <Button keys={{ key: 'Escape' }} onClick={close}>
             {t('common.cancel')}

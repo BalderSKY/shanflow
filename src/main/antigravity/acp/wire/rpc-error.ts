@@ -18,4 +18,5 @@ export const codeOf = (err: unknown): string => String((err as { code?: unknown 
 export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 export const isAuthRequired =(err: unknown): boolean => err instanceof AcpRpcError && err.code === ACP_ERROR.authRequired
+export const isInternalError = (err: unknown): boolean => err instanceof AcpRpcError && err.code === ACP_ERROR.internal
 export const isResourceNotFound = (err: unknown): boolean => err instanceof AcpRpcError && err.code === ACP_ERROR.resourceNotFound

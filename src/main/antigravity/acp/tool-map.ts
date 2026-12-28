@@ -11,8 +11,9 @@ const AGY_MCP_TITLE = /^(?:Run\s+)?mcp_([^_\s]+)_(\w+)$/
 const IDENTIFIER = /^[\w.-]+$/
 const RUN_NAME = /^Run\s+(\w+)$/
 export const PATH_KEYS = ['file_path', 'filePath', 'absolute_path', 'AbsolutePath', 'TargetFile', 'path', 'file', 'Path'] as const
-const DIR_KEYS = ['directory_path', 'directory', 'dir', 'path'] as const
+const DIR_KEYS = ['directory_path', 'directory', 'dir', 'path', 'DirectoryPath', 'SearchPath', 'SearchDirectory'] as const
 const COMMAND_KEYS = ['CommandLine', 'command_line', 'commandLine', 'command', 'cmd'] as const
+const FOLDER_KEYS = ['Cwd', 'cwd', 'working_directory'] as const
 const QUERY_KEYS = ['query', 'pattern', 'q'] as const
 const URL_KEYS = ['url', 'uri'] as const
 const SKILL_TOOLS: ReadonlySet<string> = new Set(['skill_lookup', 'lookup_skill'])
@@ -64,19 +65,26 @@ const onFile =
   (_p, _input, path) => ({ name, args: { file_path: path } })
 
 const BUILD: Partial<Record<ToolKind, Build>> = {
-  read: onFile('view_file'),
+  read: (_p, input, path) => {
+    const dir = path ? undefined : firstString(input, DIR_KEYS)
+    return dir ? { name: 'list_directory', args: { directory_path: dir } } : { name: 'view_file', args: { file_path: path } }
+  },
   edit: onFile('edit_file'),
   delete: onFile('delete_file'),
   move: onFile('move_file'),
-  execute: (p, input) => ({
-    name: 'run_command',
-    args: { command_line: firstString(input, COMMAND_KEYS) ?? (typeof p.rawInput === 'string' ? p.rawInput : p.title) }
-  }),
+  execute: (p, input) => {
+    const command = firstString(input, COMMAND_KEYS)
+    const cwd = command === undefined ? undefined : firstString(input, FOLDER_KEYS)
+    return {
+      name: 'run_command',
+      args: { command_line: command ?? (typeof p.rawInput === 'string' ? p.rawInput : p.title), ...(cwd ? { Cwd: cwd } : {}), ...(input.BypassSandbox === true ? { BypassSandbox: true } : {}) }
+    }
+  },
   search: (p, input, path) => {
     const query = firstString(input, QUERY_KEYS) ?? p.title
     const dir = firstString(input, DIR_KEYS)
     if (dir === undefined && !path) return { name: 'search_web', args: { query } }
-    return { name: 'search_directory', args: { query, directory_path: dir ?? '' } }
+    return { name: 'search_directory', args: { query, directory_path: dir ?? path } }
   },
   fetch: (p, input) => {
     const url = firstString(input, URL_KEYS)

@@ -2,8 +2,9 @@
 import { toolSeat } from '@shared/tool-kind'
 import { AgentNames } from '../../agent-names'
 import { diffFromToolUse } from '../../history/history-diff'
-import { classify, isToolDenial, label, pickPath, summarize } from '../../tool-format'
+import { classify, extractText, isToolDenial, label, pickPath, summarize } from '../../tool-format'
 import { toolCard, toolResult } from '../../tool-card'
+import { neverRan } from '../../prompts/sent-now'
 import { TaskPlanAccumulator, shownPlans, type TaskMap } from '../../transcript'
 import { capScript, parseWorkflowMeta } from '../../transcript'
 import type { ActionMeta, StartTurnParams } from '../types'
@@ -169,11 +170,11 @@ export class ActionTracker {
     })
   }
 
-  private resolveExitPlan(actionId: string): boolean {
+  private resolveExitPlan({ tool_use_id: actionId, content }: ToolResultBlock): boolean {
     const exitPlan = this.exitPlanInputs.get(actionId)
     if (exitPlan === undefined) return false
     this.exitPlanInputs.delete(actionId)
-    this.deps.onExitPlanModeResolved?.(actionId, exitPlan)
+    if (!neverRan(extractText(content))) this.deps.onExitPlanModeResolved?.(actionId, exitPlan)
     return true
   }
 
@@ -187,7 +188,7 @@ export class ActionTracker {
 
   public onToolResult(block: ToolResultBlock, toolUseResult: unknown): void {
     const actionId = block.tool_use_id
-    if (this.resolveExitPlan(actionId) || this.planResult(block, toolUseResult)) return
+    if (this.resolveExitPlan(block) || this.planResult(block, toolUseResult)) return
     const meta = this.actionMeta.get(actionId)
     if (!meta) return
     this.actionMeta.delete(actionId)

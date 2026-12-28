@@ -7,11 +7,12 @@ import type { State } from '../../store/types'
 import type { SessionStatus } from '@shared/protocol'
 import { taskActiveSessions, withActiveTasks } from '../../store/task-active'
 import { useAppPopover } from '../lib/overlay/useAppPopover'
-import { sessionAsk, waitsOnYou } from '../lib/presence'
+import { sessionAsk } from '../lib/presence'
 import { HistoryGlyph } from '../icons'
 import { useNow } from '../lib/useNow'
 import { trace } from '../lib/trace'
 import { keyTip } from '../lib/chords'
+import { anyLive, LiveMarks, NONE_LIVE, useLiveCounts, withLiveWords } from './live-counts'
 import { recentRows, setRecentOpener, type RecentRow } from './recent-roster'
 import { RecentList } from './RecentList'
 import { openRevealed } from '../sidebar/revealSession'
@@ -24,6 +25,7 @@ export function AttentionRoster() {
   const { open, ref, close, setOpen } = useAppPopover()
   const [start, setStart] = useState<string | null>(null)
   const clearTurnNotices = useStore((s) => s.clearTurnNotices)
+  const openCommandPalette = useStore((s) => s.openCommandPalette)
 
   const sessions = useStore((s) => s.sessions)
   const projects = useStore((s) => s.projects)
@@ -34,17 +36,14 @@ export function AttentionRoster() {
   const unseen = useStore((s) => s.unseen)
   const offlineMap = useStore((s) => s.offline)
   const asks = useStore(useShallow((s) => rosterAsks(s)))
-  const { counts, recent } = useMemo(() => {
-    const n = { wait: 0, run: 0, halt: 0 }
+  const counts = useLiveCounts().get(workspaceId) ?? NONE_LIVE
+  const recent = useMemo(() => {
     const rows: RecentRow[] = []
     const here = new Set(projectsForWorkspace(projects, workspaceId).map((p) => p.id))
     for (const sess of sessions) {
       if (sess.archived || !here.has(sess.projectId)) continue
       const status = withActiveTasks(statuses[sess.id] ?? sess.status, active[sess.id])
       const seen = unseen[sess.id] ?? false
-      if (waitsOnYou(status)) n.wait++
-      else if (status === 'running') n.run++
-      else if (status === 'stopped') n.halt++
       rows.push({
         id: sess.id,
         title: sess.title,
@@ -55,18 +54,11 @@ export function AttentionRoster() {
         ask: asks[sess.id]
       })
     }
-    return { counts: n, recent: recentRows(rows) }
+    return recentRows(rows)
   }, [sessions, projects, workspaceId, statuses, active, localStatusAt, unseen, offlineMap, asks])
 
   const now = useNow(open)
   const t = useT()
-  const segments = [
-    { cls: 'wait', n: counts.wait, word: 'chrome.roster.waiting' as const },
-    { cls: 'run', n: counts.run, word: 'chrome.roster.running' as const },
-    { cls: 'halt', n: counts.halt, word: 'chrome.roster.stopped' as const }
-  ]
-    .filter((s) => s.n > 0)
-    .slice(0, 2)
   const any = recent.length > 0
   useEffect(() => {
     setRecentOpener(
@@ -84,7 +76,7 @@ export function AttentionRoster() {
   }, [open, clearTurnNotices])
 
   if (!any) return null
-  const name = [t('chrome.palette.group.recentSessions'), ...segments.map((s) => t(s.word, { n: s.n }))].join(' · ')
+  const name = withLiveWords(t('chrome.palette.group.recentSessions'), counts, t)
 
   const jump = (id: string) => {
     log('roster-jump', { sessionId: id })
@@ -97,26 +89,17 @@ export function AttentionRoster() {
     <div className="attn-roster" ref={ref}>
       <button
         className={`tb-btn roster-btn${counts.wait > 0 ? ' waiting' : ''}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
+        aria-haspopup="dialog"
         aria-label={name}
         data-tip={name}
-        {...keyTip('recent')}
+        {...keyTip('goToSession')}
         onClick={() => {
-          setStart(null)
-          setOpen((o) => (log('roster', { open: !o }), !o))
+          close()
+          clearTurnNotices()
+          openCommandPalette('sessions')
         }}
       >
-        {segments.length === 0 ? (
-          <HistoryGlyph />
-        ) : (
-          segments.map((s) => (
-            <span key={s.cls} className="rg">
-              <span className={`s-dot ${s.cls}`} />
-              {s.n}
-            </span>
-          ))
-        )}
+        {anyLive(counts) ? <LiveMarks counts={counts} /> : <HistoryGlyph />}
       </button>
       {open && <RecentList rows={recent} now={now} onJump={jump} start={start} />}
     </div>

@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { query, type Options, type PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import type { Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import type { McpServerConfig, McpServerStatus } from '@shared/protocol'
 import { makeClaudeSpawn, resolveClaudeBinary, sdkSpawnEnv } from './env'
+import { startClaude } from './start-claude'
 import { logger } from '../platform/logger'
 
 const log = logger('agent/mcp')
@@ -20,7 +21,7 @@ async function runProbe(servers: Probe[], cwd: string, timeoutMs: number): Promi
   const timer = setTimeout(() => abort.abort(), timeoutMs)
   let last: McpServerStatus[] = []
   try {
-    const handle = query({
+    const handle = await startClaude({
       prompt: 'probe',
       options: {
         cwd,

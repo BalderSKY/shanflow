@@ -13,7 +13,7 @@ import { Elicitation } from './gates/Elicitation'
 import { Denial } from './gates/Denial'
 import { SentRow, SendReceipt, BlockedCard } from './gates/Messaging'
 import { Disambiguation } from './gates/SessionPick'
-import { isBoardTool, isSessionSend, isSessionStart } from '@shared/tool-kind'
+import { isBoardTool, isSessionMapTool, isSessionSend, isSessionStart } from '@shared/tool-kind'
 import { SendConfirm } from './gates/SendConfirm'
 import { StartCard } from './gates/StartCard'
 import { StartRecords } from './gates/StartRecords'
@@ -48,6 +48,7 @@ import { CodeReviewUpdate } from './review/CodeReviewUpdate'
 import { isReviewUpdate } from './review/code-reviews'
 import { useT } from '../../i18n'
 import { BoardToolRow } from './board/BoardToolRow'
+import { MapToolRow } from './session-map/MapToolRow'
 
 type SilentItem = Extract<ThreadItem, { role: 'user' | 'note' | 'scope' | 'rewound' | 'wake' | 'nestRecord' | 'carried' }>
 const SILENT_ROLES: ReadonlySet<ThreadItem['role']> = new Set(['user', 'note', 'scope', 'rewound', 'wake', 'nestRecord', 'carried'])
@@ -57,6 +58,7 @@ function actionRow(item: ActionItem): ReactElement {
   if (isReviewUpdate(item)) return <CodeReviewUpdate item={item} />
   if (isSessionStart(item.card.tool)) return <StartRecords item={item} />
   if (isBoardTool(item.card.tool)) return <BoardToolRow item={item} />
+  if (isSessionMapTool(item.card.tool)) return <MapToolRow item={item} />
   return isSessionSend(item.card.tool) ? <SendReceipt item={item} /> : <ActionRow item={item} />
 }
 

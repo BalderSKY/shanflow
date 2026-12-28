@@ -27,8 +27,19 @@ export function reasonTypeLabel(reasonType: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-function reviewWhy(message: string, rationale: string | undefined): string {
-  return rationale ? `${message} — ${rationale}` : message
+const inReview = (denial: DenialItem['denial']): boolean => denial.reasonType === 'review'
+
+function titleOf(denial: DenialItem['denial']): MessageKey {
+  if (inReview(denial)) return 'thread.denial.refused'
+  return denial.unchecked ? 'thread.denial.notRun' : 'thread.denial.autoDenied'
+}
+
+function whyOf(denial: DenialItem['denial']): string {
+  const { message, reason } = denial
+  if (inReview(denial)) return getT()('thread.denial.reviewWhy')
+  if (denial.unchecked) return getT()('thread.approval.autoUnchecked')
+  if (denial.reasonType === 'auto_review') return reason ? `${message} — ${reason}` : message
+  return reason || message
 }
 
 function ApproveAnyway({ item }: { item: DenialItem }) {
@@ -57,7 +68,8 @@ export function Denial({ item }: { item: DenialItem }) {
   const t = useT()
   const { denial } = item
   const review = denial.reasonType === 'auto_review'
-  const why = review ? reviewWhy(denial.message, denial.reason) : denial.reason || denial.message
+  const final = denial.unchecked || inReview(denial)
+  const why = whyOf(denial)
   const sid = useThreadSession()
   const askInstead = (): void => {
     log('deny-ask-instead', { toolName: denial.toolName })
@@ -77,15 +89,15 @@ export function Denial({ item }: { item: DenialItem }) {
         <path d="M8 1.5l5 2v4c0 3-2.2 5.5-5 7-2.8-1.5-5-4-5-7v-4l5-2zM5.5 8h5" />
       </svg>
       <span className="ad-t">
-        {richT(t, 'thread.denial.autoDenied', { tool: <b>{denial.toolName}</b> })}
+        {richT(t, titleOf(denial), { tool: <b>{denial.toolName}</b> })}
       </span>
       {denial.agentId && <span className="ad-meta perm-subagent">{t('thread.subagent')}</span>}
-      {denial.reasonType && <span className="ad-meta deny-type">{reasonTypeLabel(denial.reasonType)}</span>}
+      {denial.reasonType && !final && <span className="ad-meta deny-type">{reasonTypeLabel(denial.reasonType)}</span>}
       <span className="ad-meta ad-why" data-tip={why}>
         {why}
       </span>
       {review && denial.approvable && <ApproveAnyway item={item} />}
-      {!review && (
+      {!review && !final && (
         <button
           className="ad-ask"
           data-tip={t('thread.denial.askInstead.tip')}

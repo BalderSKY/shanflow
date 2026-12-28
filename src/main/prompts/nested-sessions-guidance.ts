@@ -5,7 +5,10 @@ import { definePromptFile } from './loader'
 
 const P = definePromptFile(nestedYaml, 'nested-sessions-guidance')
 
-export const OTHER_SESSIONS_GUIDANCE = P.render('other-sessions')
+const NESTED_MESSAGES = P.render('nested-messages')
+export const OTHER_SESSIONS_GUIDANCE = `${P.render('other-sessions')}\n${NESTED_MESSAGES}`
+
+export const AGY_OTHER_SESSIONS_GUIDANCE = `## Other sessions\n\n${NESTED_MESSAGES}`
 
 const INTRO = P.render('intro')
 const RULES = P.render('rules')
@@ -25,5 +28,7 @@ const EXTERNAL_WORKFLOW_GUIDANCE = `${WORKFLOW}\n- Use start_workflow for every 
 export const AGY_AGENTS_GUIDANCE = `${crossAgent('antigravity')}\n${CROSS_AGENT_RULES}\n\n${EXTERNAL_WORKFLOW_GUIDANCE}`
 
 export const NESTED_SESSIONS_GUIDANCE = `${INTRO}\n${RULES}\n\n${crossAgent('codex')}\n${CROSS_AGENT_RULES}\n\n${EXTERNAL_WORKFLOW_GUIDANCE}`
+
+export const CODEX_LEFT_COMMANDS_GUIDANCE = P.render('left-commands')
 
 export const CLAUDE_NESTED_SESSIONS_GUIDANCE = `${INTRO}\n${LOAD_FIRST}\n${RULES}\n\n${crossAgent('claude')}\n${CROSS_AGENT_LOAD_FIRST}\n${CROSS_AGENT_RULES}\n\n${WORKFLOW}\n${WORKFLOW_CLAUDE}\n${WORKFLOW_RULES}`

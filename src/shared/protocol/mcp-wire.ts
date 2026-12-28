@@ -135,6 +135,12 @@ export type McpAuthOutcome =
   | { kind: 'use-terminal'; command: string; cwd: string }
   | { kind: 'failed'; error?: string; reason?: 'needs-https' }
 
+export interface McpCatalogInput {
+  name: string
+  required: boolean
+  value: string
+}
+
 export interface McpCatalogEntry {
   id: string
   key: string
@@ -147,7 +153,8 @@ export interface McpCatalogEntry {
   url?: string
   command?: string
   args?: string[]
-  inputs: string[]
+  inputs: McpCatalogInput[]
+  placeholders: string[]
   needsInput: boolean
 }
 

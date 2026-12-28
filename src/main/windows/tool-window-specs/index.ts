@@ -3,6 +3,7 @@ import type { ToolWindowTool } from '@shared/protocol'
 import type { ToolWindowSpec } from './spec'
 import { boardWindowSpec } from './board'
 import { browserWindowSpec } from './browser'
+import { sessionMapWindowSpec } from './session-map'
 import { tasksWindowSpec } from './tasks'
 import { terminalWindowSpec } from './terminal'
 
@@ -13,5 +14,6 @@ export const TOOL_WINDOW_SPECS: Partial<Record<ToolWindowTool, ToolWindowSpec>> 
   terminal: terminalWindowSpec,
   browser: browserWindowSpec,
   tasks: tasksWindowSpec,
-  board: boardWindowSpec
+  board: boardWindowSpec,
+  sessionMap: sessionMapWindowSpec
 }

@@ -3,13 +3,13 @@ import type { ReactNode } from 'react'
 import { boardFileName, shortBoardSha, unknownOutputName } from '@shared/board/board-outputs'
 import { useT } from '../../../i18n'
 import { isWebLink, webSite } from '../../browser/routeLink'
+import { ChevronRight } from '../../icons'
 import { FileTypeIcon } from '../../icons/fileType'
-import { cx } from '../../controls/Button'
 import { useBoardHost, type BoardHost } from '../board-host'
 import { useBoardFound, type BoardFound } from './board-item-found'
 import { boardCommitTitle, boardRequestName, type BoardRequestName, type BoardThing, type BoardThingRow } from './board-item-outputs'
 import { BoardItemGlyph } from './BoardItemGlyphs'
-import { BoardItemRemove } from './BoardItemRemove'
+import { BoardItemRecord } from './BoardItemRecord'
 
 interface ThingFace {
   glyph: ReactNode
@@ -55,7 +55,7 @@ function useCommitFace(): (thing: Extract<BoardThing, { kind: 'commit' }>, found
   }
 }
 
-function useThingFace(itemNumber: number, { thing, numbers }: BoardThingRow): ThingFace {
+export function useThingFace(itemNumber: number, { thing, numbers }: BoardThingRow): ThingFace {
   const t = useT()
   const host = useBoardHost()
   const commitFace = useCommitFace()
@@ -97,50 +97,30 @@ function useThingFace(itemNumber: number, { thing, numbers }: BoardThingRow): Th
   }
 }
 
-function ThingShell({ face, line = false, children }: { face: ThingFace; line?: boolean; children: ReactNode }) {
-  const Shell = face.open ? 'button' : 'div'
-  return (
-    <Shell className={cx('bdi-o', line && 'bdi-oline')} data-tip={face.tip} onClick={face.open}>
-      {face.glyph}
-      <span className="bdi-ox">{children}</span>
-    </Shell>
-  )
-}
-
 export interface BoardItemOutputProps {
   itemNumber: number
   row: BoardThingRow
+  stages?: readonly string[] | undefined
 }
 
-export function BoardItemOutputRow({ itemNumber, row }: BoardItemOutputProps) {
+export function BoardItemOutputRow({ itemNumber, row, stages = [] }: BoardItemOutputProps) {
   const t = useT()
   const face = useThingFace(itemNumber, row)
-  const removable = row.numbers.length > 0
-  return (
-    <li className={removable ? 'bdi-removable' : undefined}>
-      <ThingShell face={face}>
-        <span className="bdi-what">{face.what}</span>
-        {row.thing.about && <span className="bdi-ab">{row.thing.about}</span>}
-        <span className="bdi-of">
-          {face.kind && t(`board-item.output.${face.kind}`)}
-          {face.which && <> {face.which}</>}
-          {face.kind && row.stages.length > 0 && ' · '}
-          {row.stages.join(', ')}
-        </span>
-      </ThingShell>
-      {removable && <BoardItemRemove itemNumber={itemNumber} outputs={row.numbers} label={t('board-item.output.remove')} />}
-    </li>
-  )
-}
-
-export function BoardItemOutputLine({ itemNumber, row }: BoardItemOutputProps) {
-  const face = useThingFace(itemNumber, row)
+  const tip = [face.kind && t(`board-item.output.${face.kind}`), face.tip].filter(Boolean).join(' · ')
   return (
     <li>
-      <ThingShell face={face} line>
-        {face.what}
-        {face.which && <span className="bdi-s"> {face.which}</span>}
-      </ThingShell>
+      <BoardItemRecord itemNumber={itemNumber} outputs={row.numbers} remove={t('board-item.output.remove')} open={face.open} className="bdi-o" tip={tip || undefined}>
+        {face.glyph}
+        <span className="bdi-ox">
+          <span className="bdi-what">
+            {face.what}
+            {face.which && <span className="bdi-s"> {face.which}</span>}
+          </span>
+          {row.thing.about && <span className="bdi-ab">{row.thing.about}</span>}
+        </span>
+        {stages.length > 0 && <span className="bdi-of">{stages.join(', ')}</span>}
+        {face.open && <ChevronRight className="bdi-chev" />}
+      </BoardItemRecord>
     </li>
   )
 }

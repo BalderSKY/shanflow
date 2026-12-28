@@ -16,7 +16,7 @@ import {
   isWrapUp,
   toolSeat
 } from '@shared/tool-kind'
-import { BOARD_SERVER, BROWSER_SERVER, CHROME_EXT_SERVER, CODEX_BUS_SERVER, COMPUTER_SERVER, OWN_BUS_SERVER, TERMINAL_SERVER } from './app-mcp-names'
+import { BOARD_SERVER, BROWSER_SERVER, CHROME_EXT_SERVER, CODEX_BUS_SERVER, COMPUTER_SERVER, OWN_BUS_SERVER, SESSION_MAP_SERVER, TERMINAL_SERVER } from './app-mcp-names'
 import { sentMark } from './message-card'
 import { cardDetail, classify, label, resultLabel, summarize, taskCardFields } from './tool-format'
 
@@ -111,6 +111,10 @@ export const chromeExtCard = (call: AppMcpCall): ActionCard => claudeNamedCard(c
 export const isBoardCall = (call: Pick<AppMcpCall, 'server'>): boolean => call.server === BOARD_SERVER
 
 export const boardCard = (call: AppMcpCall): ActionCard => claudeNamedCard(call, BOARD_SERVER)
+
+export const isSessionMapCall = (call: Pick<AppMcpCall, 'server'>): boolean => call.server === SESSION_MAP_SERVER
+
+export const sessionMapCard = (call: AppMcpCall): ActionCard => claudeNamedCard(call, SESSION_MAP_SERVER)
 
 function claudeNamedCard({ id, tool: name, args }: AppMcpCall, server: string): ActionCard {
   const tool = `mcp__${server}__${name}`

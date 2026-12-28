@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { NetworkMode, PermissionMode, Project } from '@shared/protocol'
 import type { MessageKey } from '@shared/i18n'
-import { planAllowed } from '@shared/engines'
+import { startMode } from '@shared/modes'
+import { modeWord } from '@shared/session-words'
 import { useT } from '../../../i18n'
 import { richT } from '../../../i18n/rich'
 import { useStore } from '../../../store'
@@ -10,20 +11,18 @@ import { Segmented } from '../../controls'
 import { networkOf } from '../../composer/network-options'
 import { ExtNote } from '../ext/ExtParts'
 import { LinkButton } from '../ext/skill-groups'
-import { MODE_SEG, PermBox, PermRow } from './PermParts'
+import { PermBox, PermRow } from './PermParts'
 
 const log = trace('settings')
 
-const CODEX_TUPLE: Record<PermissionMode, [MessageKey, MessageKey]> = {
-  default: ['settings.perm.codex.you', 'settings.perm.codex.nothing'],
-  acceptEdits: ['settings.perm.codex.you', 'settings.perm.codex.project'],
-  plan: ['settings.perm.codex.you', 'settings.perm.codex.nothing'],
-  auto: ['settings.perm.codex.reviewer', 'settings.perm.codex.project'],
-  bypass: ['settings.perm.codex.noOne', 'settings.perm.codex.anything']
-}
+const CODEX_ROWS: [PermissionMode, MessageKey, MessageKey][] = [
+  ['acceptEdits', 'settings.perm.codex.you', 'settings.perm.codex.project'],
+  ['auto', 'settings.perm.codex.reviewer', 'settings.perm.codex.project'],
+  ['bypass', 'settings.perm.codex.noOne', 'settings.perm.codex.anything']
+]
 
 export function AppCodex() {
-  const mode = useStore((s) => s.permissionMode)
+  const mode = startMode('codex', useStore((s) => s.permissionMode))
   const t = useT()
   return (
     <>
@@ -39,16 +38,11 @@ export function AppCodex() {
               </tr>
             </thead>
             <tbody>
-              {MODE_SEG.map(({ value, label }) => (
+              {CODEX_ROWS.map(([value, who, writes]) => (
                 <tr key={value} className={value === mode ? 'on' : undefined}>
-                  <td>{label}</td>
-                  {value === 'plan' && !planAllowed('codex') ? (
-                    <td colSpan={2} className="q">
-                      {t('settings.perm.codex.noPlan')}
-                    </td>
-                  ) : (
-                    CODEX_TUPLE[value].map((k) => <td key={k}>{t(k)}</td>)
-                  )}
+                  <td>{modeWord(t, value, 'codex')}</td>
+                  <td>{t(who)}</td>
+                  <td>{t(writes)}</td>
                 </tr>
               ))}
             </tbody>

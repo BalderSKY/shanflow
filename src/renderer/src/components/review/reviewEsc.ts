@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useStore } from '../../store'
 import { asideOpen } from '../../store/aside-selectors'
+import { messagesShown } from '../../store/dock-visibility'
 import { focusComposer } from '../lib/composerRecovery'
 import { isComposing } from '../lib/keyboard'
 import { trace } from '../lib/trace'
@@ -16,9 +17,9 @@ export function escHeldElsewhere(s: StoreState): boolean {
     s.commandPalette ||
     s.magnify ||
     s.settingsOpen ||
-    s.focusedPeerId ||
     s.agentStack.length > 0 ||
-    asideOpen(s)
+    asideOpen(s) ||
+    messagesShown(s)
   return (
     !!overlay ||
     !!document.querySelector('.scope.open, .push-wrap.open, .pr-form, .tm-scope-wrap.open, .tm-speed-wrap.open, .dfind')

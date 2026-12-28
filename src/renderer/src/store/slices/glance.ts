@@ -2,9 +2,9 @@
 import { sessionRoot, type DiffLine, type InlineDoc, type ViewerProject } from '@shared/protocol'
 import type { GlanceMessage, GlancePic, GlanceTarget, State } from '../types'
 import { imageDoc, messageDoc } from '../../components/thread/prose/inlineDoc'
-import { resolveViewerPath } from '../../components/lib/viewerPath'
+import { relativeTo, resolveViewerPath } from '../../components/lib/viewerPath'
 import type { Slice } from './kit'
-import { filesRoot, filesWorktree } from '../files-root'
+import { filesProjectOf, filesRoot, filesWorktree } from '../files-root'
 
 const api = window.api
 
@@ -19,7 +19,8 @@ export interface GlanceSlice {
   glanceMessages(list: GlanceMessage[], at: number): void
   glanceStep(dir: 1 | -1): void
   closeGlance(): void
-  promoteGlance(): void
+  promoteGlance(rendered?: boolean): void
+  openGlanceWindow(): void
 }
 
 export function resolveActive(s: Pick<State, 'sessions' | 'activeId'>, path: string): string {
@@ -75,7 +76,15 @@ export const createGlanceSlice: Slice<GlanceSlice> = (set, get) => ({
     if (messages && to >= 0 && to < messages.list.length) get().glanceMessages(messages.list, to)
   },
   closeGlance: () => set({ glance: null }),
-  promoteGlance: () => {
+  promoteGlance: (rendered) => {
+    const s = get()
+    const g = s.glance
+    if (!g) return
+    if (s.activeId) return s.browseFile(g.path, g.line, rendered)
+    const root = filesRoot(s, filesProjectOf(s))
+    s.openFiles(undefined, (root && relativeTo(root, g.path)) || g.path)
+  },
+  openGlanceWindow: () => {
     const g = get().glance
     if (!g) return
     if (g.inline) api.openFileViewer({ path: g.path, inline: g.inline, line: g.line, project: viewerProject(get()) })

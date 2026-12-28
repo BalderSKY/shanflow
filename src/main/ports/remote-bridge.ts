@@ -5,6 +5,7 @@ export type BridgeCloseReason =
   | 'jwt-expired'
   | 'superseded'
   | 'creds-untrusted'
+  | 'login-expired'
   | 'creds-stale-login'
   | 'creds-invalid'
   | 'not-entitled'

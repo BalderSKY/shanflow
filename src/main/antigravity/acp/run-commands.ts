@@ -38,7 +38,7 @@ export class AcpCommands {
     if (!entry) return
     this.open.set(callId, entry)
     const granted = this.earlyApprovals.delete(callId)
-    if (granted || acp.status === 'in_progress' || commandAutoAllowed(this.host.mode())) this.watch(entry)
+    if (granted || acp.status === 'in_progress' || commandAutoAllowed(this.host.mode(), entry.command)) this.watch(entry)
   }
 
   public approved(callId: string): void {

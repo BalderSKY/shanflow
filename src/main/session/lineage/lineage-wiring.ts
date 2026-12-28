@@ -11,6 +11,7 @@ import type { TurnEnds } from '../turn/turn-ends'
 import type { TurnEngine } from '../turn/turn-engine'
 import type { TurnEvents } from '../turn/turn-events'
 import type { WorktreeCoordinator } from '../worktree-coordinator'
+import { LiveTaskLedger } from '../../windows/live-task-ledger'
 import { ChildReporter } from './child-reporter'
 import { EngineGate } from './engine-gate'
 import { SessionSpawner } from './session-spawner'
@@ -54,9 +55,11 @@ export function buildLineage(deps: LineageDeps): Lineage {
   })
   messages.attachSpawner(spawner)
   const tracker = new TurnOutcomeTracker(ports)
+  const tasks = new LiveTaskLedger()
   const reporter = new ChildReporter({
     ports,
     status,
+    commands: (id) => tasks.commands(id),
     tracker,
     ends,
     history: (id) => reads.getHistory(id),
@@ -65,7 +68,7 @@ export function buildLineage(deps: LineageDeps): Lineage {
     emit
   })
   deps.events.on('agentEvent', (e) => tracker.observe(e))
-  subscribeReporter(deps.events, reporter)
+  subscribeReporter(deps.events, reporter, tasks)
   return {
     spawner,
     outcomes: tracker,
@@ -80,7 +83,13 @@ export function buildLineage(deps: LineageDeps): Lineage {
   }
 }
 
-function subscribeReporter(events: TurnEvents, reporter: ChildReporter): void {
+function subscribeReporter(events: TurnEvents, reporter: ChildReporter, tasks: LiveTaskLedger): void {
+  events.on('agentEvent', (e) => {
+    if (e.type !== 'task.started' && e.type !== 'task.updated' && e.type !== 'task.notification') return
+    const before = tasks.commands(e.sessionId).length
+    tasks.observe(e)
+    if (tasks.commands(e.sessionId).length < before) reporter.onCommandEnded(e.sessionId)
+  })
   events.on('turnEnded', (id, facts, { compact }) => reporter.onTurnEnded(id, facts, compact))
   events.on('sessionStatus', (id, s) => reporter.onStatus(id, s))
   events.on('parkedReplyEnded', (id) => reporter.onParkedReply(id))

@@ -15,6 +15,7 @@ export function slashCommandOf(c: AvailableCommand): SlashCommand {
 const isCommands = (u: SessionUpdate): u is CommandsUpdate => u.sessionUpdate === 'available_commands_update'
 
 export const REMOTE_COMMAND = 'remote-control'
+const NOT_OFFERED: ReadonlySet<string> = new Set([REMOTE_COMMAND, 'plan'])
 
 export class AcpPalette implements EnginePalette {
   private readonly lists = new Map<string, SlashCommand[]>()
@@ -26,7 +27,7 @@ export class AcpPalette implements EnginePalette {
   ) {}
 
   public observe(sessionId: string, update: SessionUpdate): void {
-    if (isCommands(update)) this.lists.set(sessionId, update.availableCommands.map(slashCommandOf).filter((c) => c.name !== REMOTE_COMMAND))
+    if (isCommands(update)) this.lists.set(sessionId, update.availableCommands.map(slashCommandOf).filter((c) => !NOT_OFFERED.has(c.name)))
   }
 
   public push(update: SessionUpdate, host: AcpSideHost): void {

@@ -1,6 +1,7 @@
 {
   "receipt.line": "Đã commit {count, plural, other {# tệp}}",
   "receipt.withSha": "Đã commit {count, plural, other {# tệp}} · {sha}",
+  "empty.unreadable": "Không đọc được danh sách thay đổi — có thể git chưa tải đủ tệp.",
   "empty.notGit": "Dự án này chưa khởi tạo git — cần git để xem thay đổi.",
   "empty.noChanges": "Chưa có thay đổi — diff sẽ hiện khi agent làm việc.",
   "empty.comparingBranch": "Đang so sánh {branch} với {base}…",
@@ -34,6 +35,7 @@
   "commitDock.count": "{included} / {files, plural, other {# tệp}}",
   "diff.find": "Tìm trong diff này",
   "diff.binary": "Tệp nhị phân — không hiển thị. {size}.",
+  "diff.unreadable": "Không đọc được phiên bản này — có thể git chưa tải về.",
   "diff.noChangesIgnored": "Không có thay đổi khi bỏ qua khoảng trắng.",
   "diff.noLineChanges": "Không có dòng thay đổi nào để hiển thị.",
   "md.showSource": "Xem mã nguồn",

@@ -44,13 +44,9 @@ export class ProfileBook {
   }
 
   public place(hello: ProfileHello, live: ReadonlySet<string>, waited = false): ProfileRecord | undefined {
-    const old = this.rows.find((r) => r.browser === hello.browser && !r.extId)
-    if (!hello.extId) return old ? this.unlessLive(old, live) : this.add(hello)
-    const own = this.rows.find((r) => r.extId === hello.extId)
-    if (own) return this.unlessLive(own, live)
-    if (!old || old.second || this.rows.some((r) => r !== old && r.browser === hello.browser)) return this.add(hello)
-    if (!live.has(old.id)) return this.save({ ...old, extId: hello.extId })
-    return waited ? this.add(hello) : undefined
+    const row = this.rowOf(hello, live, waited)
+    if (row?.extId) this.dropShared(row.browser, live)
+    return row
   }
 
   public sawSecond(browser: ExtensionBrowser | undefined): void {
@@ -75,6 +71,22 @@ export class ProfileBook {
 
   public forget(id: string): void {
     this.keep(this.rows.filter((r) => r.id !== id))
+  }
+
+  private rowOf(hello: ProfileHello, live: ReadonlySet<string>, waited: boolean): ProfileRecord | undefined {
+    const old = this.rows.find((r) => r.browser === hello.browser && !r.extId)
+    if (!hello.extId) return old ? this.unlessLive(old, live) : this.add(hello)
+    const own = this.rows.find((r) => r.extId === hello.extId)
+    if (own) return this.unlessLive(own, live)
+    if (!old || old.second || this.rows.some((r) => r !== old && r.browser === hello.browser)) return this.add(hello)
+    if (!live.has(old.id)) return this.save({ ...old, extId: hello.extId })
+    return waited ? this.add(hello) : undefined
+  }
+
+  private dropShared(browser: ExtensionBrowser | undefined, live: ReadonlySet<string>): void {
+    const rows = this.rows.filter((r) => r.browser === browser)
+    const shared = rows.find((r) => !r.extId)
+    if (shared && rows.length > 2 && !live.has(shared.id)) this.forget(shared.id)
   }
 
   private unlessLive(row: ProfileRecord, live: ReadonlySet<string>): ProfileRecord | undefined {

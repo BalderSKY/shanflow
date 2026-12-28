@@ -233,10 +233,10 @@ export class AcpSessions {
     }
     req.mark?.('agy up')
     try {
-      const opened = await openAcpSession(proc.conn, profile, conv.meta, req)
+      const opened = await openAcpSession(proc.conn, profile, conv, req)
       req.mark?.('session open')
       if (opened.tier) this.deps.tier?.(opened.tier)
-      return this.register(sessionId, { cid, process: proc, profile, fingerprint, steps: conv.steps, record: this.deps.record, ...opened, meta: metaOf(conv, opened.acpSessionId, req), mcpSettled: this.deps.mcpSettled?.(proc, sessionId) })
+      return this.register(sessionId, { cid, process: proc, profile, fingerprint, steps: conv.steps, record: this.deps.record, ...opened, meta: metaOf(conv, opened, req), mcpSettled: this.deps.mcpSettled?.(proc, sessionId) })
     } catch (err) {
       void this.closeLater(proc.stop())
       throw err

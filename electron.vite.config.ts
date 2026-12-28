@@ -5,6 +5,7 @@ import { load } from 'js-yaml'
 import { defineConfig, externalizeDepsPlugin, type UserConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { bundledPackages } from './vite-plugins/bundled-packages'
 import { yamlPlugin } from './vite-plugins/yaml'
 import { commentStripper } from './vite-plugins/strip-comments.mjs'
 
@@ -65,9 +66,11 @@ function stripRendererComments(): Plugin {
   }
 }
 
+const recordPackages = bundledPackages(resolve('.cache/bundled-packages.json'))
+
 const configFor = (command: string): UserConfig => ({
   main: {
-    plugins: [externalizeDepsPlugin(), yamlPlugin()],
+    plugins: [externalizeDepsPlugin(), yamlPlugin(), recordPackages()],
     build: {
       ...shippedBundle(command),
       rollupOptions: {
@@ -100,7 +103,7 @@ const configFor = (command: string): UserConfig => ({
     }
   },
   preload: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin(), recordPackages()],
     build: {
       ...shippedBundle(command),
       rollupOptions: {
@@ -126,8 +129,10 @@ const configFor = (command: string): UserConfig => ({
     },
     plugins: [
       react({ babel: { plugins: ['babel-plugin-react-compiler'] } }),
+      recordPackages(),
       ...(isShipping(command) ? [stripRendererComments()] : [])
     ],
+    worker: { plugins: () => [recordPackages()] },
     build: {
       rollupOptions: {
         input: {

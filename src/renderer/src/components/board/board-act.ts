@@ -3,7 +3,7 @@ import type { Board, BoardCommand, BoardItem } from '@shared/protocol'
 import { boardItemsByStage } from '@shared/board/board-read'
 import type { BoardFormAt } from '../../store/slices/board-surface'
 import { trace } from '../lib/trace'
-import { NO_BOARD_FILTER } from './board-filter'
+import { NO_BOARD_FILTER, boardFilterShowing, type BoardFilter } from './board-filter'
 import { boardBeforeNumber, boardDropAt, boardTopicCommand, type BoardDrop, type BoardPlace } from './board-moves'
 import type { BoardSurface } from './board-host'
 
@@ -18,21 +18,21 @@ export function refocusCardAfter(done: Promise<unknown>, itemNumber: number): vo
   void done.then(() =>
     setTimeout(() => {
       const now = document.activeElement
-      if (!now || now === document.body) document.querySelector<HTMLElement>(`.bd-card[data-n="${itemNumber}"]`)?.focus()
+      if (!now || now === document.body) document.querySelector<HTMLElement>(`.bd-entry[data-n="${itemNumber}"]`)?.focus()
     }, 0)
   )
 }
 
 export function openBoardTopic(s: BoardSurface, topicId: string): void {
   s.openBoardItem(null)
-  s.setBoardView('board')
-  s.setBoardFilter({ topicId })
+  s.setBoardFilter({ ...NO_BOARD_FILTER, topicId })
 }
 
-export function openBoardTopicUnfiltered(s: BoardSurface, topicId: string): void {
-  s.setBoardFilter(NO_BOARD_FILTER)
-  openBoardTopic(s, topicId)
-}
+export const linkedBoardItem = (board: Board | null | undefined, boardFilter: BoardFilter, itemNumber: number) => ({
+  boardItemOpen: itemNumber,
+  boardNotice: null,
+  boardFilter: board ? boardFilterShowing(board, boardFilter, itemNumber) : boardFilter
+})
 
 export async function moveThenTopic(s: BoardSurface, move: BoardCommand, topic: BoardCommand | null): Promise<boolean> {
   const moved = await s.actOnBoard(move)
@@ -41,6 +41,11 @@ export async function moveThenTopic(s: BoardSurface, move: BoardCommand, topic: 
 
 export interface BoardCardMove extends BoardPlace {
   readonly at: BoardFormAt
+}
+
+export interface BoardCardDrop extends BoardCardMove {
+  readonly items: readonly BoardItem[]
+  readonly index: number | null
 }
 
 export function moveBoardCard(s: BoardSurface, board: Board, item: BoardItem, { stageId: toStageId, topicId, at }: BoardCardMove): void {
@@ -52,13 +57,13 @@ export function moveBoardCard(s: BoardSurface, board: Board, item: BoardItem, { 
   if (at.fromKeyboard) refocusCardAfter(done, item.number)
 }
 
-export function dropBoardCard(s: BoardSurface, board: Board, item: BoardItem, to: BoardCardMove & { items: BoardItem[]; index: number }): void {
+export function dropBoardCard(s: BoardSurface, board: Board, item: BoardItem, to: BoardCardDrop): void {
   const drop = boardDropAt(board, item, to.stageId)
   if (drop.kind === 'refused') return
   if (drop.kind !== 'reorder') return moveBoardCard(s, board, item, to)
   const topic = boardTopicCommand(item, to.topicId)
   if (topic) return void s.actOnBoard(topic)
-  if (to.items.findIndex((i) => i.number === item.number) === to.index) return
+  if (to.index === null || to.items.findIndex((i) => i.number === item.number) === to.index) return
   const beforeNumber = boardBeforeNumber(to.items, item.number, to.index, boardItemsByStage(board)[item.stageId])
   void s.actOnBoard({ op: 'reorder', itemNumber: item.number, beforeNumber })
 }

@@ -144,7 +144,7 @@ function copyLastAnswer({ s, sessionId }: AppCommandCtx): void {
 
 function rewindLast({ s, sessionId }: AppCommandCtx): void {
   if (s.runMeta[sessionId!]) return s.flashHint(getT()('composer.hint.rewindAfterTurn'), 3000)
-  const last = (s.threads[sessionId!] ?? []).findLast((it) => it.role === 'user' && !!it.checkpointUuid)
+  const last = (s.threads[sessionId!] ?? []).findLast((it) => it.role === 'user' && !!it.checkpointUuid && !it.forgotten)
   if (!last) return s.flashHint(getT()('composer.hint.nothingToRewind'), 2500)
   s.askRewind(last.id)
 }

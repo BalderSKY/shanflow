@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { BOARD_SERVER, BROWSER_SERVER, CHROME_EXT_SERVER, CODEX_BUS_SERVER, COMPUTER_SERVER, TERMINAL_SERVER } from '../../app-mcp-names'
+import { BOARD_SERVER, BROWSER_SERVER, CHROME_EXT_SERVER, CODEX_BUS_SERVER, COMPUTER_SERVER, SESSION_MAP_SERVER, TERMINAL_SERVER } from '../../app-mcp-names'
 import type { AppToolEndpoint, AppToolLease } from '../../ports'
 import type { JsonValue } from '../server/protocol/serde_json/JsonValue'
 
@@ -7,6 +7,8 @@ export interface AppToolFlags {
   readonly nextStepsOff?: boolean | undefined
   readonly chromeExtension?: boolean | undefined
   readonly board?: boolean | undefined
+  readonly sessionMap?: boolean | undefined
+  readonly review?: boolean | undefined
 }
 
 export function appToolsConfig(lease: AppToolLease, flags: AppToolFlags = {}): Record<string, JsonValue> {
@@ -15,13 +17,15 @@ export function appToolsConfig(lease: AppToolLease, flags: AppToolFlags = {}): R
   const computer = lease.endpointFor(COMPUTER_SERVER)
   const chrome = flags.chromeExtension ? lease.endpointFor(CHROME_EXT_SERVER) : undefined
   const board = flags.board ? lease.endpointFor(BOARD_SERVER) : undefined
+  const sessionMap = flags.sessionMap ? lease.endpointFor(SESSION_MAP_SERVER) : undefined
   return {
     ...busServerConfig(lease.endpoint, flags.nextStepsOff === true),
     ...(browser ? browserServerConfig(browser) : {}),
     ...(terminal ? terminalServerConfig(terminal) : {}),
     ...(computer ? computerServerConfig(computer) : {}),
     ...(chrome ? selfGatedServer(CHROME_EXT_SERVER, chrome) : {}),
-    ...(board ? selfGatedServer(BOARD_SERVER, board, { omit_tools_from: ['deferred'] }) : {})
+    ...(board ? selfGatedServer(BOARD_SERVER, board, { omit_tools_from: ['deferred'] }) : {}),
+    ...(sessionMap ? selfGatedServer(SESSION_MAP_SERVER, sessionMap, { omit_tools_from: ['deferred'] }) : {})
   }
 }
 

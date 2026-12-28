@@ -166,9 +166,12 @@ html[data-theme='light'] .tool-ic.web {
   text-align: left;
   color: inherit;
 }
-.bgtask:hover,
+.bgtask:enabled:hover,
 .bgtask:focus-visible {
   background: var(--card);
+}
+.bgtask:disabled {
+  cursor: default;
 }
 .bgtask .badge {
   flex: none;

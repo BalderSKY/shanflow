@@ -5,6 +5,10 @@ import { BOARD_UNBLOCKED, historyLine, refuseBoard, type BoardApplied, type Boar
 type Command<K extends BoardCommand['op']> = Extract<BoardCommand, { op: K }>
 type Relocation = Map<string, string>
 
+export const BOARD_STAGE_WORDS_MAX = 300
+
+export const boardStageWords = (text = ''): string => text.replace(/\s+/g, ' ').trim().slice(0, BOARD_STAGE_WORDS_MAX)
+
 export function switchBoard(step: BoardStep, command: Command<'switch'>): BoardRuling {
   return configApplied({ ...step.board, on: command.on }, [], [])
 }
@@ -12,7 +16,10 @@ export function switchBoard(step: BoardStep, command: Command<'switch'>): BoardR
 export function saveBoardStages(step: BoardStep, command: Command<'save_stages'>): BoardRuling {
   if (command.stages.length === 0) return refuseBoard('no_stages')
   const ids = mintBoardIds(command.stages, step.board.stages.map((s) => s.id))
-  const stages = command.stages.map((s, i) => ({ id: ids[i] ?? '', name: s.name.trim(), review: s.review, reviewer: s.reviewer }))
+  const stages = command.stages.map((s, i) => {
+    const description = boardStageWords(s.description)
+    return { id: ids[i] ?? '', name: s.name.trim(), ...(description && { description }), review: s.review, reviewer: s.reviewer }
+  })
   const kept = new Set(ids)
   const relocation = relocateItems(step.board.items, (item) => item.stageId, kept, command.moveItemsTo)
   if (!relocation) return refuseBoard('needs_target')

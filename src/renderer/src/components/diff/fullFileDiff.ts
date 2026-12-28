@@ -7,6 +7,13 @@ export function bodyLines(body: string): string[] {
   return parts
 }
 
+const noCr = (line: string | undefined): string | undefined => (line?.endsWith('\r') ? line.slice(0, -1) : line)
+
+export function isTextOf(hunks: DiffLine[], body: string): boolean {
+  const lines = bodyLines(body)
+  return hunks.every((h) => !h.newNo || noCr(lines[h.newNo - 1]) === noCr(h.text))
+}
+
 export function fullFileDiff(body: string, hunks: DiffLine[]): DiffLine[] {
   const lines = bodyLines(body)
   const addNewNos = new Set<number>()

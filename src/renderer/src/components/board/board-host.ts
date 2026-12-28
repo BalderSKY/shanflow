@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { createContext, useContext } from 'react'
 import { useStore as useZustandStore, type StoreApi } from 'zustand'
-import type { AgentEngine, Board, BoardHistoryLine, ProjectChange, ProjectId, Session } from '@shared/protocol'
-import { boardTopicCount } from '@shared/board/board-read'
+import type { AgentEngine, Board, BoardActor, BoardHistoryLine, ProjectChange, ProjectId, Session } from '@shared/protocol'
+import { boardTopicCount, type BoardTopicCount } from '@shared/board/board-read'
 import { sessionEngine } from '@shared/engines'
 import type { BoardSurfaceSlice } from '../../store/slices/board-surface'
 import { useT } from '../../i18n'
@@ -11,12 +11,10 @@ export type BoardSurface = Pick<
   BoardSurfaceSlice,
   | 'boardItemOpen'
   | 'boardFilter'
-  | 'boardView'
   | 'boardForm'
   | 'boardNotice'
   | 'openBoardItem'
   | 'setBoardFilter'
-  | 'setBoardView'
   | 'setBoardForm'
   | 'clearBoardNotice'
   | 'askBoard'
@@ -35,11 +33,13 @@ export interface BoardHost {
   readonly store: BoardHostStore
   readonly projectId: ProjectId | null
   board(): Board | null | undefined
+  projectName(): string
   live(s: BoardHostState, sessionId: string): BoardLive
   history(itemId: string, limit?: number): Promise<BoardHistoryLine[]>
   openSession(sessionId: string): void
   openSettings(): void
   openFile(path: string): void
+  openImage(name: string, url: string): void
   openChange(change: ProjectChange): void
 }
 
@@ -71,6 +71,16 @@ export function useBoard<U>(selector: (s: BoardHostState) => U): U {
   return useZustandStore(useBoardHost().store, selector)
 }
 
+export function useLive(holder: BoardActor | undefined): BoardLive {
+  const host = useBoardHost()
+  return useBoard((s) => (holder?.kind === 'session' ? host.live(s, holder.sessionId) : 'idle'))
+}
+
+export const boardDoneWords = (t: ReturnType<typeof useT>, { done, total, onHold }: Pick<BoardTopicCount, 'done' | 'total' | 'onHold'>): string => {
+  if (!total) return t('board.empty.none')
+  return onHold ? t('board.topic.doneHeld', { done, total, onHold }) : t('board.topic.done', { done, total })
+}
+
 export function useBoardTopicDone(topicId: string): string {
   const t = useT()
   const host = useBoardHost()
@@ -81,6 +91,5 @@ export function useBoardTopicDone(topicId: string): string {
   const done = useBoard(read('done'))
   const total = useBoard(read('total'))
   const onHold = useBoard(read('onHold'))
-  if (!total) return t('board.empty.none')
-  return onHold ? t('board.topic.doneHeld', { done, total, onHold }) : t('board.topic.done', { done, total })
+  return boardDoneWords(t, { done, total, onHold })
 }

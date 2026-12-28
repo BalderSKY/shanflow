@@ -27,7 +27,7 @@ export class SessionRemoval {
     const family = this.familyOf(sessionIds)
     const going = new Set<string>(family.map((s) => s.id))
     return this.madeForNested(family)
-      .filter((s) => !this.usedBeyond(s.worktree.path, going))
+      .filter((s) => !this.usedBeyond(s.worktree.path, going) && !this.isMissing(s.worktree.path))
       .map((s) => s.worktree.name)
   }
 
@@ -62,6 +62,10 @@ export class SessionRemoval {
     return sessions.filter((s): s is Settled => ownsWorktree(s) && !!this.ports.worktreeMetaStore.getWorktreeMeta(s.worktree!.path)?.nested)
   }
 
+  private isMissing(path: string): boolean {
+    return !!this.ports.worktreeMetaStore.getWorktreeMeta(path)?.missing
+  }
+
   private usedBeyond(path: string, going: ReadonlySet<string>): boolean {
     return this.ports.sessionStore
       .listAllSessions()
@@ -75,7 +79,7 @@ export class SessionRemoval {
   private async settle(made: readonly Settled[], withWorktrees: boolean): Promise<void> {
     for (const { projectId, worktree } of made) {
       const project = this.ports.projectStore.getProject(projectId)
-      const remove = withWorktrees && !this.usedBeyond(worktree.path, new Set())
+      const remove = withWorktrees && !this.usedBeyond(worktree.path, new Set()) && !this.isMissing(worktree.path)
       if (project) await this.host.worktrees.closeRuling(project, worktree, remove ? 'remove' : 'keep')
     }
   }

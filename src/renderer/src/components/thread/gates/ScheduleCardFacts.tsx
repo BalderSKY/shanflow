@@ -3,16 +3,18 @@ import { Fragment, type ReactNode } from 'react'
 import type { AgentEngine, PermissionMode, ScheduleFacts, ScheduleProposal, SupportedModel } from '@shared/protocol'
 import { ENGINE_NAME } from '@shared/codex'
 import { presetOf } from '@shared/schedule-time'
+import { runMode } from '@shared/modes'
+import { modeWord } from '@shared/session-words'
 import { useStore } from '../../../store'
 import { ENGINE_MARK } from '../../icons'
 import { modelShortLabel } from '../../lib/model-label'
 import { FactDot, Facts } from '../../lib/FactDot'
-import { modesFor } from '../../composer/mode-options'
+import { modePicks } from '../../composer/mode-options'
 import { clockRun } from '../schedule-words'
 import { dateWords, weekdayClock } from '../../schedules/when-words'
 import { whenPhrase } from '../../schedules/when-phrase'
 import { useThreadEngine } from '../thread-engine'
-import { Pick, modeWord } from './CardControls'
+import { Pick } from './CardControls'
 import { useT, type T } from '../../../i18n'
 import type { MessageKey } from '@shared/i18n'
 import { richT } from '../../../i18n/rich'
@@ -27,12 +29,12 @@ interface Words {
   mode: string
 }
 
-function wordsOf(f: ScheduleFacts, models: SupportedModel[]): Words {
+function wordsOf(t: T, f: ScheduleFacts, models: SupportedModel[]): Words {
   return {
     when: whenPhrase(f.when),
     project: f.projectName,
     model: f.model ? modelShortLabel(f.model, models) : ENGINE_NAME[f.engine],
-    mode: modeWord(f.engine, f.permissionMode)
+    mode: modeWord(t, f.permissionMode, f.engine)
   }
 }
 
@@ -72,23 +74,24 @@ export const modePicked = (p: ScheduleProposal): boolean =>
   (p.action === 'create' || p.action === 'update') && p.draft.target.kind === 'new-session'
 
 function ModePick({
-  engine,
+  after,
   value,
   onPick
 }: {
-  engine: AgentEngine
+  after: ScheduleFacts
   value: PermissionMode
   onPick: (m: PermissionMode) => void
 }) {
   const t = useT()
-  const options = modesFor(engine)
-    .filter((m) => m.value !== 'bypass' && (PICKABLE.includes(m.value) || m.value === value))
+  const { engine } = after
+  const options = modePicks(t, engine, { engine, mode: after.permissionMode })
+    .filter((m) => m.value !== 'bypass' && (engine !== 'claude' || PICKABLE.includes(m.value) || m.value === after.permissionMode))
     .sort((a, b) => rank(a.value) - rank(b.value))
   return (
     <Pick
       label={t('thread.schedule.mode')}
-      value={value}
-      options={options.map((m) => ({ value: m.value, label: m.short }))}
+      value={runMode(engine, value)}
+      options={options}
       title={t('thread.schedule.mode')}
       onPick={(v) => onPick(v as PermissionMode)}
     />
@@ -119,7 +122,7 @@ interface FactsProps {
 
 function factParts(t: T, { proposal, mode, onMode }: FactsProps, models: SupportedModel[], agent: string): ReactNode[] {
   const { after, before } = proposal
-  const a = wordsOf(after, models)
+  const a = wordsOf(t, after, models)
   switch (proposal.action) {
     case 'create':
       return [
@@ -127,12 +130,12 @@ function factParts(t: T, { proposal, mode, onMode }: FactsProps, models: Support
         <span>{a.project}</span>,
         <ModelFact engine={after.engine} label={a.model} />,
         <>
-          <ModePick engine={after.engine} value={mode} onPick={onMode} />
+          <ModePick after={after} value={mode} onPick={onMode} />
           {noBypass(t, proposal.bypassDropped, agent, 'thread.schedule.createBypassTip')}
         </>
       ]
     case 'update': {
-      const b = before ? wordsOf(before, models) : undefined
+      const b = before ? wordsOf(t, before, models) : undefined
       const picked = modePicked(proposal)
       return [
         <Changed was={b?.when} now={a.when}>
@@ -143,8 +146,8 @@ function factParts(t: T, { proposal, mode, onMode }: FactsProps, models: Support
           <ModelFact engine={after.engine} label={a.model} />
         </Changed>,
         <>
-          <Changed was={b?.mode} now={picked ? modeWord(after.engine, mode) : a.mode}>
-            {picked ? <ModePick engine={after.engine} value={mode} onPick={onMode} /> : undefined}
+          <Changed was={b?.mode} now={picked ? modeWord(t, mode, after.engine) : a.mode}>
+            {picked ? <ModePick after={after} value={mode} onPick={onMode} /> : undefined}
           </Changed>
           {noBypass(t, proposal.bypassDropped, agent, 'thread.schedule.changeBypassTip')}
         </>

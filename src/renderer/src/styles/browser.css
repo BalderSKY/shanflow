@@ -35,6 +35,9 @@
 body.panel-dragging .brw-host webview {
   pointer-events: none;
 }
+.brw-host:has(~ .turn-notices:hover) webview[data-page] {
+  pointer-events: none;
+}
 .brw-ground {
   position: absolute;
   background: var(--surface);
@@ -85,6 +88,9 @@ body.panel-dragging .brw-host webview {
   container: brw-head / inline-size;
   position: relative;
   z-index: 1;
+}
+.brw .ladder-head:has(.vm-menu) {
+  z-index: 50;
 }
 .bw-title {
   min-width: 0;

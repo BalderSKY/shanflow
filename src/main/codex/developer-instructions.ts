@@ -1,12 +1,15 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { logger } from '../platform/logger'
 import { CODEX_BROWSER_GUIDANCE, CODEX_OWN_BROWSER_GUIDANCE } from '../prompts/browser-guidance'
 import { DIAGRAM_GUIDANCE } from '../prompts/diagram-guidance'
-import { NESTED_SESSIONS_GUIDANCE, OTHER_SESSIONS_GUIDANCE } from '../prompts/nested-sessions-guidance'
+import { CODEX_LEFT_COMMANDS_GUIDANCE, NESTED_SESSIONS_GUIDANCE, OTHER_SESSIONS_GUIDANCE } from '../prompts/nested-sessions-guidance'
 import { NEXT_STEP_GUIDANCE } from '../prompts/next-step-guidance'
 import { CODEX_PLAN_GUIDANCE } from '../prompts/plan-guidance'
 import { CODEX_TERMINAL_GUIDANCE } from '../prompts/terminal-guidance'
+import { CODEX_REVIEW_GUIDANCE } from '../prompts/codex-review'
 import { CODEX_BOARD_GUIDANCE } from '../prompts/board-guidance'
+import { CODEX_SESSION_MAP_GUIDANCE } from '../prompts/session-map-guidance'
+import { CODEX_PROJECT_FILES_GUIDANCE } from '../prompts/codex-project-files'
+import { configLayers, projectTrust, type TrustLevel } from './project-trust'
 import type { AppToolFlags } from './mcp/thread-mcp-config'
 import type { ConfigLayer } from './server/protocol/v2/ConfigLayer'
 import type { RpcConnection } from './server/rpc'
@@ -14,13 +17,14 @@ import type { RpcConnection } from './server/rpc'
 export interface ThreadInstructions {
   text: string
   layers: ConfigLayer[]
+  trust: TrustLevel
 }
 
 export const CODEX_CODE_REVIEW_LINE =
   'When you report a code review, `report_code_review` is the `mcp__shanflow_bus__report_code_review` tool: call it directly, without searching `ALL_TOOLS` for it first, as `await tools.mcp__shanflow_bus__report_code_review({findings: [...]})` in `exec`.'
 
 const baseGuidance = (chrome: boolean): string =>
-  `${DIAGRAM_GUIDANCE}\n\n${OTHER_SESSIONS_GUIDANCE}\n\n${NESTED_SESSIONS_GUIDANCE}\n\n${chrome ? CODEX_OWN_BROWSER_GUIDANCE : CODEX_BROWSER_GUIDANCE}\n\n${CODEX_TERMINAL_GUIDANCE}\n\n${CODEX_PLAN_GUIDANCE}\n\n${CODEX_CODE_REVIEW_LINE}`
+  `${DIAGRAM_GUIDANCE}\n\n${OTHER_SESSIONS_GUIDANCE}\n\n${NESTED_SESSIONS_GUIDANCE}\n\n${CODEX_LEFT_COMMANDS_GUIDANCE}\n\n${chrome ? CODEX_OWN_BROWSER_GUIDANCE : CODEX_BROWSER_GUIDANCE}\n\n${CODEX_TERMINAL_GUIDANCE}\n\n${CODEX_PLAN_GUIDANCE}\n\n${CODEX_CODE_REVIEW_LINE}`
 const BASE_GUIDANCE = baseGuidance(false)
 
 export const CODEX_WRAP_UP_LINE =
@@ -35,34 +39,19 @@ const ADOPTED_INTRO = [
 export const appGuidance = (flags: AppToolFlags = {}): string => {
   const base = flags.chromeExtension ? baseGuidance(true) : BASE_GUIDANCE
   const steps = flags.nextStepsOff ? base : `${base}\n\n${NEXT_STEP_GUIDANCE}\n${CODEX_WRAP_UP_LINE}`
-  return flags.board ? `${steps}\n\n${CODEX_BOARD_GUIDANCE}` : steps
+  return [steps, ...(flags.board ? [CODEX_BOARD_GUIDANCE] : []), ...(flags.sessionMap ? [CODEX_SESSION_MAP_GUIDANCE] : []), ...(flags.review ? [CODEX_REVIEW_GUIDANCE] : [])].join('\n\n')
 }
 
 export const adoptedGuidance = (flags: AppToolFlags = {}): string => `${ADOPTED_INTRO}\n\n${appGuidance(flags)}`
 
-const READ_TIMEOUT_MS = 5_000
-
-const log = logger('codex/instructions')
-
 export class DeveloperInstructions {
-  private warned = false
-
   public async forThread(rpc: RpcConnection, cwd: string, flags: AppToolFlags = {}): Promise<ThreadInstructions> {
-    const layers = await this.readLayers(rpc, cwd)
-    const own = effectiveInstructions(layers)
-    const app = appGuidance(flags)
-    return { text: own === undefined ? app : `${own}\n\n${app}`, layers }
-  }
-
-  private async readLayers(rpc: RpcConnection, cwd: string): Promise<ConfigLayer[]> {
-    try {
-      const read = await rpc.request('config/read', { cwd, includeLayers: true }, { timeoutMs: READ_TIMEOUT_MS })
-      return read.layers ?? []
-    } catch (err) {
-      if (!this.warned) log.warn(`config/read failed, so the app's guidance goes out alone and no MCP tool is offered "always": ${err instanceof Error ? err.message : String(err)}`)
-      this.warned = true
-      return []
-    }
+    const read = await configLayers(rpc, cwd)
+    const [layers, trust] = [read ?? [], projectTrust(cwd, read, !flags.review)]
+    const trusted = trust === 'trusted'
+    const own = effectiveInstructions(trusted ? layers : layers.filter((l) => l.name.type !== 'project'))
+    const parts = [own, appGuidance(flags), trusted ? undefined : CODEX_PROJECT_FILES_GUIDANCE]
+    return { text: parts.filter((part) => part !== undefined).join('\n\n'), layers, trust }
   }
 }
 

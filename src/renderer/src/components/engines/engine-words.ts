@@ -38,7 +38,7 @@ function agyReason(auth: EngineAuth): string | undefined {
       return getT()('chrome.engine.agy.cantStart')
     case 'signed-out':
     case 'rejected':
-      return getT()('chrome.engine.agy.signIn')
+      return [getT()('chrome.engine.agy.signIn'), auth.ownKeySetUp && getT()('chrome.engine.agy.ownKey')].filter(Boolean).join(' ')
     default:
       return undefined
   }

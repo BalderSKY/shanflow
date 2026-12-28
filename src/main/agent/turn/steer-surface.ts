@@ -10,6 +10,7 @@ import type { CancelSteer, LiveSteer } from './steer-registry'
 import type { GenerationTracker } from './generations'
 import type { LiveSettings } from './live-settings'
 import type { MessageRouter } from './route'
+import type { SendNow } from './send-now'
 
 export interface SteerDeps {
   sessionId: string
@@ -20,6 +21,7 @@ export interface SteerDeps {
   generations: GenerationTracker
   router: Pick<MessageRouter, 'resume'>
   settings: LiveSettings
+  sendNow: SendNow
   agentSessionId: () => string
 }
 
@@ -40,13 +42,15 @@ export class SteerSurface {
   public async pushPrompt(p: PushPromptParams): Promise<void> {
     const uuid = randomUUID()
     const built = buildUserMessage(p.prompt, p.images, this.deps.agentSessionId(), uuid)
-    const m: SDKUserMessage = p.now ? sentNow(built) : built
+    const behindStep = !!p.now && this.deps.sendNow.atStep()
+    const m: SDKUserMessage = p.now && !behindStep ? sentNow(built) : built
     const tid = this.deps.generations.enqueueSteer(uuid, m, p)
     this.deps.emit({ type: 'turn.started', sessionId: this.deps.sessionId, turnId: tid, ...(p.wake ? { wake: p.wake } : {}) })
     this.deps.status.turnAnnounced('steer')
     const flagged = this.deps.settings.applyFlags(p)
     const live = this.deps.settings.applyLive(p)
     this.deps.input.enqueue(m)
+    if (behindStep) this.deps.sendNow.press()
     await Promise.all([live, flagged])
   }
 
@@ -69,6 +73,7 @@ export class SteerSurface {
   }
 
   private async sendNow(cancel: CancelSteer): Promise<void> {
+    if (this.deps.sendNow.atStep()) return this.deps.sendNow.press()
     const withdrawn: LiveSteer[] = []
     for (const s of this.deps.generations.liveSteers())
       if (await this.deps.generations.withdrawToResend(s.clientMsgId, cancel)) withdrawn.push(s)

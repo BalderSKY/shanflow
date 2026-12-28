@@ -127,6 +127,7 @@ export class CodexRun implements AgentRun {
       if (codexTurnId === null) return this.end()
       if (codexTurnId === undefined) return this.abandon()
       if (this.ended) return this.deps.disposing() ? undefined : interruptOrphaned(this.handle, this.threadId, codexTurnId, this.params.sessionId)
+      this.emit({ type: 'api.requesting', sessionId: this.params.sessionId })
       this.parts.frames.start(codexTurnId)
       this.startedTurn.resolve(codexTurnId)
     } catch (err) {
@@ -152,7 +153,7 @@ export class CodexRun implements AgentRun {
     if (opened) this.deps.loaded.mark(threadId, handle.generation, this.parts.opener.shape(handle))
     this.parts.frames.bind(threadId)
     const { sessionId, cwd } = this.params
-    const sink = { sessionId, cwd, emit: (e: AgentEvent): void => this.emitUnlessSilent(e) }
+    const sink = { sessionId, cwd, emit: (e: AgentEvent): void => this.emitUnlessSilent(e), commandsEnded: this.params.onCommandsEnded }
     this.detachBus = this.deps.appTools.attach(threadId, this.turnId)
     this.bindings.push(this.deps.router.attach(threadId, this.listener), this.deps.registry.register(threadId, this, sink), this.detachBus)
     this.deps.router.markOwn(threadId)

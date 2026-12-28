@@ -1,4 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { isPlainLine } from '../../shell-words'
+import { shellDanger } from '../../tool-danger'
+
 export interface BashRuleSet {
   allow: readonly string[]
   deny: readonly string[]
@@ -12,7 +15,6 @@ export interface BashVerdict {
 
 const SEPARATORS = /&&|\|\||[;|&`()\n]|\$\(/
 const ENV_PREFIX = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/
-const PLAIN = /^[A-Za-z0-9 \t_./:@%+,='"-]+$/
 
 export function bashPattern(rule: string): string | undefined {
   const t = rule.trim()
@@ -58,7 +60,7 @@ export function bashVerdict(command: string, rules: BashRuleSet): BashVerdict | 
   const asked = firstMatch(rules.ask.filter(specific), parts)
   if (asked) return { verdict: 'ask', rule: asked }
   const line = command.trim()
-  if (!PLAIN.test(line)) return undefined
+  if (!isPlainLine(line) || shellDanger(line)) return undefined
   const allowed = firstMatch(rules.allow.filter(specific), [line])
   return allowed ? { verdict: 'allow', rule: allowed } : undefined
 }

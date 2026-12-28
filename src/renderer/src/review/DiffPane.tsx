@@ -87,7 +87,7 @@ export function DiffPane({
   const navRef = useRef<ViewNav | null>(null)
   const placeRef = useRef<Place | null>(null)
   const wentRef = useRef<string | null>(null)
-  useLayoutEffect(() => void (placeRef.current = null), [selected?.path])
+  useLayoutEffect(() => () => void (placeRef.current = null), [selected?.path])
   const findBarRef = useRef<HTMLDivElement>(null)
   useEffect(() => setOpened((o) => (o.size ? new Map() : o)), [selected?.path, opts.collapse])
 
@@ -106,7 +106,8 @@ export function DiffPane({
   )
   const fv = readerFindings(findings, selected?.path, model)
   const count = model?.changes.length ?? 0
-  const findable = !!model && !selected?.binary && !preview && count + model.segs.length > 0
+  const noLines = !!(selected?.binary || selected?.unreadable)
+  const findable = !!model && !noLines && !preview && count + model.segs.length > 0
   const lines = useMemo(() => {
     if (!model || !findable) return []
     if (split) {
@@ -146,6 +147,7 @@ export function DiffPane({
   const tok = useMemo(() => makeLineTokenizer(lang, highlightReady), [lang, highlightReady])
   const onFold = useCallback((key: string, count: number) => {
     log('fold.open', { key, count })
+    placeRef.current = null
     setOpened((s) => new Map(s).set(key, (s.get(key) ?? 0) + foldStep(count)))
   }, [])
   const openFileRef = useRef(openFile)
@@ -192,7 +194,7 @@ export function DiffPane({
         )}
         <DiffBar
           cur={nav.cur}
-          count={count}
+          count={selected.unreadable ? null : count}
           canPrev={nav.canPrev}
           canNext={nav.canNext}
           onStep={nav.step}
@@ -206,12 +208,9 @@ export function DiffPane({
           sync={split ? opts.syncScroll : null}
           onSync={() => onOpt('syncScroll')}
           wrap={opts.wrap}
-          onWrap={() => {
-            navRef.current?.keepPlace()
-            onOpt('wrap')
-          }}
+          onWrap={() => onOpt('wrap')}
           extra={/\.md$/i.test(selected.fileName) && <MdToggle preview={preview} onMdView={onMdView} />}
-          side={!selected.binary && !preview && !split && <SideLabel t={titles} one={one} />}
+          side={!noLines && !preview && !split && <SideLabel t={titles} one={one} />}
         />
         {find.open && (
           <div className="dfind" ref={findBarRef}>
@@ -228,8 +227,10 @@ export function DiffPane({
         )}
       </div>
       {head}
-      {!selected.binary && !preview && <SideTitles t={titles} split={split} one={one} />}
-      {selected.binary ? (
+      {!noLines && !preview && <SideTitles t={titles} split={split} one={one} />}
+      {selected.unreadable ? (
+        <div className="dbody-note">{t('review.diff.unreadable')}</div>
+      ) : selected.binary ? (
         <div className="dbody-note">{t('review.diff.binary', { size: formatSizeDelta(selected.sizeDelta) })}</div>
       ) : preview ? (
         <MdBody file={selected} full={opts.collapse ? null : full} split={split} one={one} />

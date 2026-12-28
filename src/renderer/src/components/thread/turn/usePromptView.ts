@@ -14,7 +14,8 @@ const looksAsTyped = (bubble: Element): boolean =>
 
 export function usePromptView(
   id: string,
-  text: string
+  text: string,
+  showsPaths: boolean
 ): { raw: boolean; anchor: RefObject<HTMLDivElement | null>; view: ViewState | undefined } {
   const [raw, setRaw] = useState(false)
   const [switches, setSwitches] = useState(false)
@@ -31,7 +32,7 @@ export function usePromptView(
     return () => redrawn.disconnect()
   }, [text, switches])
   const view =
-    text && switches
+    text && (switches || showsPaths)
       ? {
           formatted: !raw,
           onToggle: () => {

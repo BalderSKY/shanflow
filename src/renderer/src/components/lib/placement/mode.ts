@@ -17,5 +17,7 @@ export const PLACEMENT_LABEL: Readonly<Record<PlacementMode, string>> = textReco
 export const LADDER_ORDER: readonly PlacementMode[] = ['popover', 'float', 'dock', 'bottom', 'full', 'window']
 
 export const PANEL_FLOOR_PX = 300
+const TOOL_FLOOR_PX: Readonly<Record<string, number>> = { sessionMap: 360 }
+export const panelFloor = (tool: string): number => TOOL_FLOOR_PX[tool] ?? PANEL_FLOOR_PX
 export const THREAD_MIN_PX = 480
 export const THREAD_DRAGGED_MIN_PX = 360

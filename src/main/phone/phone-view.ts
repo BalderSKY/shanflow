@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { AgentEvent } from '@shared/protocol'
+import type { AgentEvent, HistoryItem } from '@shared/protocol'
 import type { DeviceStore } from './devices'
 import { isCard, phoneCard } from './phone-card'
 
@@ -17,10 +17,33 @@ export function sharingScope(
   return { session: (id) => shared(find.projectOf(id)), agent: (id) => shared(find.projectOfAgent(id)), project: shared }
 }
 
-export function withoutAttachments(e: AgentEvent): AgentEvent {
-  if (e.type !== 'queue.injected') return e
-  const { attachments: _, ...rest } = e
+function withoutImages<T extends { images?: string[]; imageKeys?: string[] }>(row: T): Omit<T, 'images' | 'imageKeys'> {
+  const { images: _, imageKeys: _keys, ...rest } = row
   return rest
+}
+
+export function withoutAttachments(e: AgentEvent): AgentEvent {
+  switch (e.type) {
+    case 'queue.injected': {
+      const { attachments: _, ...rest } = e
+      return rest
+    }
+    case 'message.injected': {
+      const { images: _, ...rest } = e
+      return rest
+    }
+    case 'action.started':
+      return { ...e, action: withoutImages(e.action) }
+    case 'action.updated':
+      return withoutImages(e)
+    default:
+      return e
+  }
+}
+
+export function withoutPictures(item: HistoryItem): HistoryItem {
+  if (item.kind === 'user') return withoutImages(item)
+  return item.kind === 'action' ? { ...item, card: withoutImages(item.card) } : item
 }
 
 export function phoneView(e: AgentEvent, scope: PhoneScope): AgentEvent | null {

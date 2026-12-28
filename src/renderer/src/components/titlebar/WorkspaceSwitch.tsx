@@ -1,47 +1,19 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useStore } from '../../store'
-import { shownStatuses } from '../../store/session-status'
-import { taskActiveSessions, withActiveTasks } from '../../store/task-active'
 import type { Workspace, WorkspaceId } from '@shared/protocol'
 import { Plus } from '../icons'
-import { waitsOnYou } from '../lib/presence'
 import { RailMenu, type MenuPos } from '../sidebar/RailMenu'
 import { RenameInput } from '../sidebar/RenameInput'
 import { trace } from '../lib/trace'
 import { chordAria, chordLabel } from '../lib/chords'
+import { anyLive, LiveMarks, NONE_LIVE, useLiveCounts, withLiveWords, type LiveCounts } from './live-counts'
 import { RemoveWorkspaceSheet, WorkspaceActions } from './WorkspaceActions'
 import { WsMark, WsTile, wsColor } from './ws-tile'
 import { useT } from '../../i18n'
 import { usage } from '../../usage'
 
 const log = trace('app')
-
-interface WsMarks {
-  waiting: boolean
-  busy: number
-}
-
-function useWorkspaceMarks(): Map<string, WsMarks> {
-  const sessions = useStore((s) => s.sessions)
-  const projects = useStore((s) => s.projects)
-  const statuses = useStore(shownStatuses)
-  const active = useStore(taskActiveSessions)
-  return useMemo(() => {
-    const projWs = new Map(projects.map((p) => [p.id, p.workspaceId]))
-    const acc = new Map<string, WsMarks>()
-    for (const sess of sessions) {
-      const wsId = projWs.get(sess.projectId)
-      if (sess.archived || !wsId) continue
-      const cur = acc.get(wsId) ?? { waiting: false, busy: 0 }
-      const status = withActiveTasks(statuses[sess.id] ?? sess.status, active[sess.id])
-      if (waitsOnYou(status)) cur.waiting = true
-      if (waitsOnYou(status) || status === 'running') cur.busy++
-      acc.set(wsId, cur)
-    }
-    return acc
-  }, [sessions, projects, statuses, active])
-}
 
 function Kebab() {
   return (
@@ -56,7 +28,7 @@ function Kebab() {
 function WorkspaceRow({
   ws,
   current,
-  marks,
+  counts,
   editing,
   actionsOn,
   onPick,
@@ -65,7 +37,7 @@ function WorkspaceRow({
 }: {
   ws: Workspace
   current: boolean
-  marks: WsMarks | undefined
+  counts: LiveCounts
   editing: boolean
   actionsOn: boolean
   onPick: () => void
@@ -89,12 +61,13 @@ function WorkspaceRow({
         onActions({ x: e.clientX, y: e.clientY }, false)
       }}
     >
-      <button role="menuitemradio" aria-checked={current} className="ws-pick-row" onClick={onPick}>
+      <button role="menuitemradio" aria-checked={current} aria-label={withLiveWords(ws.name, counts, t)} className="ws-pick-row" onClick={onPick}>
         <WsTile ws={ws} />
         <span className="wsn">{ws.name}</span>
-        {!!marks?.busy && <span className="inbox">{marks.busy}</span>}
-        {marks?.waiting && (
-          <span className="attn-dot" role="img" aria-label={t('chrome.workspace.waitingHere')} data-tip={t('chrome.workspace.waitingTip')} />
+        {anyLive(counts) && (
+          <span className="ws-live">
+            <LiveMarks counts={counts} />
+          </span>
         )}
       </button>
       <button
@@ -120,7 +93,7 @@ export function WorkspaceSwitch() {
   const switchWorkspace = useStore((s) => s.switchWorkspace)
   const createWorkspace = useStore((s) => s.createWorkspace)
   const renameWorkspace = useStore((s) => s.renameWorkspace)
-  const marks = useWorkspaceMarks()
+  const live = useLiveCounts()
   const [listAt, setListAt] = useState<MenuPos | null>(null)
   const [editingId, setEditingId] = useState<WorkspaceId | null>(null)
   const [actions, setActions] = useState<{ id: WorkspaceId; pos: MenuPos; beside: boolean } | null>(null)
@@ -131,7 +104,7 @@ export function WorkspaceSwitch() {
 
   if (!workspaces.length) return null
   const active = workspaces.find((w) => w.id === activeId) ?? workspaces[0]!
-  const waitingIn = workspaces.find((w) => w.id !== active.id && marks.get(w.id)?.waiting)
+  const waitingIn = workspaces.find((w) => w.id !== active.id && live.get(w.id)?.wait)
   const acting = actions && workspaces.find((w) => w.id === actions.id)
 
   const openList = (): void => {
@@ -172,7 +145,6 @@ export function WorkspaceSwitch() {
         }}
       >
         <WsMark name={active.name} kind="bar" />
-        {waitingIn && <span className="attn-dot" aria-hidden="true" />}
       </button>
       {listAt && (
         <RailMenu pos={listAt} onClose={closeList} className="ctx-menu ws-menu" alsoInside={[tileRef, actionsRef]}>
@@ -182,7 +154,7 @@ export function WorkspaceSwitch() {
                 key={ws.id}
                 ws={ws}
                 current={ws.id === active.id}
-                marks={marks.get(ws.id)}
+                counts={live.get(ws.id) ?? NONE_LIVE}
                 editing={editingId === ws.id}
                 actionsOn={!!actions?.beside && actions.id === ws.id}
                 onPick={() => {

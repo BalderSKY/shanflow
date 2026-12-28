@@ -1,54 +1,112 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { Board } from '@shared/protocol'
-import { SplitLayout, type ListStop } from '../lib/placement/ListLayout'
-import { useListToggle } from '../lib/placement/ListToggle'
-import { onEscape } from '../lib/overlay/escape'
+import { boardItemByNumber } from '@shared/board/board-read'
+import { SplitLayout } from '../lib/placement/ListLayout'
+import { isEditableTarget } from '../lib/keyboard'
+import { useEscape } from '../lib/overlay/escape'
+import { NO_BOARD_FILTER, boardFilterHasText, boardFilterOn } from './board-filter'
+import { useBoard, useBoardHost } from './board-host'
+import { useBoardFilter, useBoardLayout, useNarrowBoard } from './board-layout'
+import { boardShown } from './board-rows'
 import { BoardArea } from './BoardArea'
-import { BoardChips, BoardNotice } from './BoardChips'
+import { BoardColumns } from './BoardColumns'
+import { BoardDragGhost } from './BoardDragGhost'
+import { BoardFinder, BoardNotice } from './BoardFinder'
 import { BoardForms } from './BoardForms'
-import { BoardTopicBand } from './BoardTopicBand'
-import { BoardActions, BoardTitle } from './BoardHead'
-import { useBoard } from './board-host'
-import type { BoardShape } from './board-cards'
+import { BoardClosedList, BoardList } from './BoardList'
+import { BoardEmpty, BoardNone } from './BoardNone'
+import { BoardOff } from './BoardOff'
+import { boardHoldsFocus, openBoardSearch } from './BoardSearch'
+import { BoardTopicIntro } from './BoardTopicIntro'
 import { BoardItemView } from './item/BoardItemView'
-import { BoardItemHeadActions, BoardItemHeadTitle } from './item/BoardItemHead'
+import { useBoardDrag, type BoardDrag } from './useBoardDrag'
+import type { BoardFrame } from './useBoardFrame'
 
-export type BoardSlide = { toggle: ReactNode; slide: ReactNode; cover: boolean }
-
-export function useBoardItemSlide(board: Board | null | undefined, itemNumber: number | null, stop: ListStop): BoardSlide {
-  const lt = useListToggle({
-    itemKey: itemNumber,
-    beside: stop.beside,
-    onColumn: stop.wide ? stop.toggle : undefined,
-    list: { items: '.bd-card', current: '.bd-card.sel', width: stop.list, body: () => board && <BoardArea board={board} /> }
-  })
-  return itemNumber === null ? { toggle: undefined, slide: undefined, cover: false } : lt
+function Wide({ board, drag }: { board: Board; drag: BoardDrag }) {
+  const filter = useBoardFilter(board)
+  const shown = boardShown(board, filter)
+  return (
+    <>
+      <BoardTopicIntro board={board} />
+      <BoardArea board={board} shape="columns" shown={shown}>
+        {filter.closed ? (
+          <BoardClosedList board={board} drag={drag} />
+        ) : shown.items.length ? (
+          <BoardColumns board={board} shown={shown} drag={drag} />
+        ) : (
+          <BoardNone board={board} />
+        )}
+      </BoardArea>
+    </>
+  )
 }
 
-export function BoardBody({ board, guess, stop, slide }: { board: Board; guess: BoardShape; stop: ListStop; slide: ReactNode }) {
-  const itemNumber = useBoard((s) => s.boardItemOpen)
-  const openBoardItem = useBoard((s) => s.openBoardItem)
-  const back = onEscape(() => openBoardItem(null))
-  const backKey = (e: KeyboardEvent): void => {
-    if (e.currentTarget.contains(e.target as Node) && !document.querySelector('.rail-menu')) back(e)
+function useBoardEscape(board: Board, root: React.RefObject<HTMLElement | null>): void {
+  const s = useBoardHost().store.getState
+  const { searching, setSearching, closeItem } = useBoardLayout()
+  const narrow = useNarrowBoard(board)
+  const back = (): boolean => {
+    const { boardItemOpen, boardFilter } = s()
+    if (!boardHoldsFocus(root.current)) return false
+    if (boardItemOpen !== null) closeItem()
+    else if (searching || boardFilterHasText(boardFilter)) {
+      narrow({ query: '' })
+      setSearching(false)
+    } else if (boardFilter.closed || boardFilterOn(boardFilter)) narrow(NO_BOARD_FILTER)
+    else return false
+    return true
   }
-  const item = itemNumber === null ? null : <BoardItemView board={board} itemNumber={itemNumber} beside={stop.beside} />
+  useEscape(true, back, true)
+}
+
+function InUse({ board, frame: { stop, slide } }: { board: Board; frame: BoardFrame }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const drag = useBoardDrag(board)
+  const { columns, setSearching } = useBoardLayout()
+  const open = useBoard((s) => s.boardItemOpen)
+  const item = open === null ? undefined : boardItemByNumber(board, open)
+  const alone = !!item && !stop.beside
+  useBoardEscape(board, ref)
+  const slash = (e: KeyboardEvent): void => {
+    if (e.key !== '/' || e.defaultPrevented || alone || isEditableTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
+    e.preventDefault()
+    openBoardSearch(setSearching)
+  }
+  const list = columns ? <Wide board={board} drag={drag} /> : <BoardList board={board} drag={drag} />
   return (
-    <div className="bd-body" onKeyDown={item ? backKey : undefined}>
-      {(!item || stop.beside) && <BoardTopicBand board={board} />}
+    <div ref={ref} className="bd-body" tabIndex={-1} onKeyDown={slash}>
       <BoardNotice />
-      {(!item || stop.beside) && <BoardChips board={board} />}
-      <SplitLayout tool="board" stop={stop} list={<BoardArea board={board} guess={guess} />} item={item} />
-      {item && !stop.beside && slide}
-      <BoardForms board={board} />
+      {!alone && <BoardFinder board={board} />}
+      <SplitLayout tool="board" stop={stop} list={list} item={item ? <BoardItemView key={item.number} board={board} item={item} beside={stop.beside} /> : null} />
+      {slide}
+      {drag.item && <BoardDragGhost board={board} item={drag.item} drag={drag} />}
     </div>
   )
 }
 
-export function boardHead(board: Board | null | undefined, itemNumber: number | null, itemAlone: boolean): { title: ReactNode; actions: ReactNode } {
-  const on = !!board?.on
-  if (board && on && itemNumber !== null && itemAlone)
-    return { title: <BoardItemHeadTitle board={board} itemNumber={itemNumber} />, actions: <BoardItemHeadActions board={board} itemNumber={itemNumber} /> }
-  return { title: <BoardTitle board={on ? (board ?? undefined) : undefined} />, actions: on && board ? <BoardActions board={board} /> : undefined }
+export function BoardRoot({ board, frame }: { board: Board | null; frame: BoardFrame }) {
+  const { setRoot } = frame
+  let body: ReactNode = null
+  if (board && !board.on) body = <BoardOff />
+  else if (board)
+    body = (
+      <>
+        {board.items.length ? (
+          <InUse board={board} frame={frame} />
+        ) : (
+          <>
+            <BoardNotice />
+            <BoardEmpty />
+          </>
+        )}
+        <BoardForms board={board} />
+      </>
+    )
+  return (
+    <div ref={setRoot} className="bd-root">
+      {body}
+    </div>
+  )
 }
+

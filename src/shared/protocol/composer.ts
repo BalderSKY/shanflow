@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { AgentEngine, EngineScope } from './domain'
+import type { DraftApi } from './drafts'
 
 export interface SlashCommand {
   name: string
@@ -33,7 +34,7 @@ export interface EngineSkill {
   readOnly?: true
 }
 
-export interface ComposerApi {
+export interface ComposerApi extends DraftApi {
   listPalette(sessionId: string): Promise<PaletteItem[]>
   engineSkills(scope: EngineScope): Promise<EngineSkill[] | null>
   setEngineSkillEnabled(scope: EngineScope, path: string, enabled: boolean): Promise<void>
@@ -42,5 +43,5 @@ export interface ComposerApi {
   setAppEngineSkillEnabled(engine: AgentEngine, path: string, enabled: boolean): Promise<void>
   listFiles(sessionId: string, query: string): Promise<FileRef[]>
   listProjectPalette(projectId: string, engine?: AgentEngine): Promise<PaletteItem[]>
-  listProjectFiles(projectId: string, query: string, dirs?: string[]): Promise<FileRef[]>
+  listProjectFiles(projectId: string, query: string, dirs?: string[], root?: string): Promise<FileRef[]>
 }

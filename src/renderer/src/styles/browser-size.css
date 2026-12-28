@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0. */
 .bw-size {
   position: relative;
-  z-index: 7;
+  z-index: 8;
   display: flex;
   align-items: center;
   gap: 6px;

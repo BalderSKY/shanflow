@@ -18,7 +18,7 @@ export interface OauthToken {
 
 export type OauthRead =
   | { readonly ok: true; readonly token: OauthToken }
-  | { readonly ok: false; readonly stale: boolean }
+  | { readonly ok: false; readonly expired: boolean }
 
 interface StoredCredentials {
   readonly claudeAiOauth?: { readonly accessToken?: unknown; readonly expiresAt?: unknown }
@@ -28,7 +28,7 @@ export async function readOauthToken(): Promise<OauthRead> {
   const fromEnv = process.env.CLAUDE_CODE_OAUTH_TOKEN
   if (fromEnv) return ok(fromEnv)
   const raw = (await readKeychain()) ?? (await readCredentialsFile())
-  if (!raw) return { ok: false, stale: false }
+  if (!raw) return { ok: false, expired: false }
   return parseCredentials(raw)
 }
 
@@ -42,14 +42,14 @@ function parseCredentials(raw: string): OauthRead {
   try {
     parsed = JSON.parse(raw) as StoredCredentials
   } catch {
-    return { ok: false, stale: false }
+    return { ok: false, expired: false }
   }
   const oauth = parsed.claudeAiOauth
   const accessToken = typeof oauth?.accessToken === 'string' ? oauth.accessToken : ''
-  if (!accessToken) return { ok: false, stale: false }
+  if (!accessToken) return { ok: false, expired: false }
   const expiresAt = typeof oauth?.expiresAt === 'number' ? oauth.expiresAt : undefined
   if (expiresAt !== undefined && expiresAt - EXPIRY_SKEW_MS <= Date.now())
-    return { ok: false, stale: true }
+    return { ok: false, expired: true }
   return ok(accessToken)
 }
 

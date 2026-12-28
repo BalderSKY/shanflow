@@ -1,13 +1,11 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { execFile } from 'child_process'
-import { promisify } from 'util'
 import { basename, dirname, join } from 'path'
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import type { ChangeType, FileChange } from '@shared/protocol'
 import { DIFF, parseUnifiedDiff } from '../changes/diff-parse'
 import type { ChangesWatchers } from '../changes/changes-watcher'
 import { logger } from '../platform/logger'
-import { gitIsStub } from '../vcs/git-available'
+import { runGit, runGitBytes } from '../vcs/git-run'
 
 const hlog = logger('local-history')
 
@@ -337,9 +335,6 @@ async function isFile(path: string): Promise<boolean> {
   return s !== null && s.isFile()
 }
 
-const exec = promisify(execFile)
-const MAX_GIT_BUFFER = 32 * 1024 * 1024
-
 function stdoutOf(e: unknown): string {
   const out = (e as { stdout?: unknown }).stdout
   return typeof out === 'string' ? out : ''
@@ -348,61 +343,22 @@ function stdoutOf(e: unknown): string {
 export function defaultLocalHistoryGit(): LocalHistoryGit {
   return {
     async dirtyPaths(cwd, untracked = true) {
-      if (gitIsStub()) return null
-      try {
-        const out = (
-          await exec('git', ['status', '--porcelain=v1', '--no-renames', untracked ? '-uall' : '-uno', '-z'], {
-            cwd,
-            maxBuffer: MAX_GIT_BUFFER
-          })
-        ).stdout
-        return out
-          .split('\0')
-          .filter((l) => l.length > 3)
-          .map((l) => l.slice(3))
-      } catch {
-        return null
-      }
+      const out = await runGit(cwd, ['status', '--porcelain=v1', '--no-renames', untracked ? '-uall' : '-uno', '-z']).catch(() => null)
+      if (out === null) return null
+      return out
+        .split('\0')
+        .filter((l) => l.length > 3)
+        .map((l) => l.slice(3))
     },
 
-    ignoredPaths(cwd, paths) {
-      if (paths.length === 0 || gitIsStub()) return Promise.resolve(new Set())
-      return new Promise((resolve) => {
-        const child = execFile(
-          'git',
-          ['check-ignore', '--stdin', '-z'],
-          { cwd, maxBuffer: MAX_GIT_BUFFER },
-          (_err, stdout) => resolve(new Set(stdout.split('\0').filter(Boolean)))
-        )
-        child.stdin?.on('error', () => {})
-        child.stdin?.end(paths.join('\0'))
-      })
+    async ignoredPaths(cwd, paths) {
+      if (paths.length === 0) return new Set()
+      const out = await runGit(cwd, ['check-ignore', '--stdin', '-z'], { input: paths.join('\0') }).catch(stdoutOf)
+      return new Set(out.split('\0').filter(Boolean))
     },
 
-    async diffPaths(cwd, from, to) {
-      if (gitIsStub()) return ''
-      try {
-        return (
-          await exec('git', [...DIFF, '--no-index', '--', from ?? '/dev/null', to ?? '/dev/null'], {
-            cwd,
-            maxBuffer: MAX_GIT_BUFFER
-          })
-        ).stdout
-      } catch (e) {
-        return stdoutOf(e)
-      }
-    },
+    diffPaths: (cwd, from, to) => runGit(cwd, [...DIFF, '--no-index', '--', from ?? '/dev/null', to ?? '/dev/null']).catch(stdoutOf),
 
-    indexContent(cwd, relPath) {
-      if (gitIsStub()) return Promise.resolve(null)
-      return new Promise((resolve) => {
-        execFile(
-          'git',
-          ['show', `:0:${relPath}`],
-          { cwd, encoding: 'buffer', maxBuffer: MAX_GIT_BUFFER },
-          (err, stdout) => resolve(err ? null : stdout)
-        )
-      })
-    }
+    indexContent: (cwd, relPath) => runGitBytes(cwd, ['show', `:0:${relPath}`]).catch(() => null)
   }
 }

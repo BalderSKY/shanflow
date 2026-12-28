@@ -4,10 +4,11 @@ import { focusChecked, menuItems, roveMenu } from '../lib/menu-nav'
 import { Tick } from '../sidebar/menu-glyphs'
 import { BoardHeadGlyph } from './BoardGlyphs'
 
-export function BoardMenuChoice({ on, label, pick }: { on: boolean; label: string; pick: () => void }) {
+export function BoardMenuChoice({ on, label, count, pick }: { on: boolean; label: string; count?: number | undefined; pick: () => void }) {
   return (
     <button role="menuitemcheckbox" aria-checked={on} onClick={pick}>
       <span className="bd-mname">{label}</span>
+      {count !== undefined && <span className="bd-mcount">{count}</span>}
       <Tick on={on} />
     </button>
   )

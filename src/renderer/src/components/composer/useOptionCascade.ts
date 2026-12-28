@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useStore } from '../../store'
 import type { OptionOverrides } from '@shared/protocol'
+import { newViewEngine } from './engine-models'
 
 type AppState = ReturnType<typeof useStore.getState>
 
 export function applyOption(s: AppState, patch: OptionOverrides): void {
   if (s.activeId) s.setSessionOption(s.activeId, patch)
-  else s.setNewOpts(patch)
+  else s.setNewOpts(patch.permissionMode ? { ...patch, modeOn: newViewEngine(s) } : patch)
 }
 
 export function useOptionCascade(): {

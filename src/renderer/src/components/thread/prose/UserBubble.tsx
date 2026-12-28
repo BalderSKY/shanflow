@@ -25,6 +25,10 @@ export function UserBubble({ text, terminals = [], doc, tokens = [], raw }: Bubb
   )
 }
 
+function TypedToken({ token }: { token: UserToken }) {
+  return token.k === 'image' && token.path ? token.path : <FoldedToken token={token} />
+}
+
 function TypedText({ text, tokens }: { text: string; tokens: UserToken[] }) {
   return text.split('\n\n').map((run, i) => {
     const lone = tokens[loneToken(run) ?? -1]
@@ -34,7 +38,7 @@ function TypedText({ text, tokens }: { text: string; tokens: UserToken[] }) {
           ? quoted(lone.text)
           : splitAtTokens(run).map((part, j) => (
               <Fragment key={j}>
-                {typeof part === 'number' ? <FoldedToken token={tokens[part] as UserToken} /> : part}
+                {typeof part === 'number' ? <TypedToken token={tokens[part] as UserToken} /> : part}
               </Fragment>
             ))}
       </p>

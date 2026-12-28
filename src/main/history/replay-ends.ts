@@ -10,7 +10,12 @@ import type { FrameContentBlock, TranscriptFrame } from './transcript-frame'
 const STOP_CUT = 'Correction to the text above: this call was stopped while running'
 const NO_CARD = new Set(['AskUserQuestion', 'ExitPlanMode'])
 
-const isAsyncLaunch = (toolUseResult: unknown): boolean =>
+interface AsyncLaunch {
+  status: 'async_launched'
+  agentId?: string
+}
+
+const isAsyncLaunch = (toolUseResult: unknown): toolUseResult is AsyncLaunch =>
   typeof toolUseResult === 'object' && toolUseResult !== null && (toolUseResult as { status?: unknown }).status === 'async_launched'
 
 function stop(card: ActionCard): void {
@@ -26,6 +31,9 @@ function settle(card: ActionCard, status: 'done' | 'error'): void {
 export class ReplayEnds {
   private readonly inputs = new Map<string, { name: string; input: Record<string, unknown> }>()
   private readonly background = new Map<string, ActionCard>()
+  private readonly agents = new Map<string, ActionCard>()
+  private readonly handedBack = new Set<string>()
+  private readonly queuedMs = new Map<string, number>()
   private stopCut = false
 
   public onToolUse(name: string, id: string, input: Record<string, unknown> | undefined): void {
@@ -36,6 +44,7 @@ export class ReplayEnds {
     if (card && isAsyncLaunch(toolUseResult)) {
       card.background = true
       this.background.set(card.id, card)
+      if (toolUseResult.agentId) this.agents.set(toolUseResult.agentId, card)
     }
     if (!isToolDenial(toolUseResult)) return undefined
     const cut = extractText(block.content).includes(STOP_CUT)
@@ -49,7 +58,29 @@ export class ReplayEnds {
     return { kind: 'denied', id, request: { ...request, id } }
   }
 
-  public onWake(tasks: WakeTask[]): void {
+  public onHandBack(taskId: string): WakeTask[] {
+    const card = this.agents.get(taskId)
+    const durationMs = this.queuedMs.get(taskId)
+    const wake: WakeTask = {
+      taskId,
+      kind: 'agent',
+      title: card?.subtitle ?? '',
+      status: 'completed',
+      ...(card ? { toolUseId: card.id } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {})
+    }
+    this.settleCards([wake])
+    this.handedBack.add(taskId)
+    return [wake]
+  }
+
+  public onWake(tasks: WakeTask[]): WakeTask[] {
+    this.settleCards(tasks)
+    const notShownYet = (t: WakeTask): boolean => !this.handedBack.delete(t.taskId)
+    return tasks.filter(notShownYet)
+  }
+
+  private settleCards(tasks: WakeTask[]): void {
     for (const t of tasks) {
       const card = t.toolUseId ? this.background.get(t.toolUseId) : undefined
       if (!card) continue
@@ -60,7 +91,10 @@ export class ReplayEnds {
   }
 
   public onQueued(content: unknown): void {
-    if (typeof content === 'string' && isTaskNotification(content)) this.onWake(wakeTasksFromText(content))
+    if (typeof content !== 'string' || !isTaskNotification(content)) return
+    const tasks = wakeTasksFromText(content)
+    for (const t of tasks) if (t.durationMs !== undefined) this.queuedMs.set(t.taskId, t.durationMs)
+    this.settleCards(tasks)
   }
 
   public onAttachment(frame: TranscriptFrame): void {

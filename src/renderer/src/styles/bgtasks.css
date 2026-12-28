@@ -827,16 +827,16 @@
   line-height: 1.6;
   color: var(--text);
 }
-.bt-result.blocked {
+.bt-result.failed {
   border-color: var(--danger);
 }
-.bt-result.blocked > summary {
+.bt-result.failed > summary {
   background: color-mix(in srgb, var(--danger) 7%, transparent);
 }
-.bt-result.blocked .eyebrow {
+.bt-result.failed .eyebrow {
   color: var(--danger);
 }
-.bt-result.blocked .chev {
+.bt-result.failed .chev {
   stroke: var(--danger);
 }
 

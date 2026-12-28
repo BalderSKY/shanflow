@@ -5,7 +5,7 @@ import { findTask } from '../../../tasks/task-fold'
 import { useThreadSession } from '../thread-scope'
 import { ToolMark } from '../../icons'
 import { activateProps } from '../../lib/activate'
-import { fmtDuration } from '../../lib/format'
+import { formatDuration } from '../../lib/format'
 import { OkTick, XMark } from '../../icons'
 import { wakeRowLabel } from '../fold-summaries'
 import type { WakeItem } from '../units'
@@ -45,6 +45,7 @@ export function WakeRow({ task }: { task: WakeTask }) {
   const t = useT()
   const sessionId = useThreadSession()
   const openable = useStore((s) => canOpen(task, s.tasks[sessionId]))
+  const took = formatDuration(task.durationMs)
   const open = (): void => {
     const s = useStore.getState()
     if (task.toolUseId) s.openAgent(task.toolUseId)
@@ -52,7 +53,7 @@ export function WakeRow({ task }: { task: WakeTask }) {
   }
   const opens = openable ? { className: 'act-h expandable', ...activateProps(open, 'button'), 'data-tip': t(OPENS[task.kind]) } : { className: 'act-h' }
   return (
-    <div className="act wake">
+    <div className="act wake tf-stays">
       <div {...opens}>
         <ToolMark kind={task.kind === 'command' ? 'bash' : 'task'} tool={task.kind === 'workflow' ? 'Workflow' : undefined} />
         <span className="act-verb">
@@ -62,9 +63,7 @@ export function WakeRow({ task }: { task: WakeTask }) {
         {task.kind !== 'workflow' && <span className="act-target obj">{task.title}</span>}
         {task.engine && <AgentEngineMark engine={task.engine} />}
         <span className="act-status">
-          {task.durationMs !== undefined && (
-            <span className="act-stat">{fmtDuration(Math.round(task.durationMs / 1000))}</span>
-          )}
+          {took && <span className="act-stat">{took}</span>}
           <EndMark status={task.status} />
         </span>
         {openable && (

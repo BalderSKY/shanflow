@@ -57,6 +57,7 @@ export function listenerHost(r: RunParts): ListenerHost {
     turnId,
     normalizer,
     signal,
+    home: r.deps.where.home,
     mode: () => r.mode(),
     runEarly: (tool, s) => r.deps.appTools.runEarly(params.sessionId, params.appTools, tool, s),
     accepted: (live) => r.prompts.accepted(live),

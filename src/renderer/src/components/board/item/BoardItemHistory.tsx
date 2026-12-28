@@ -4,11 +4,12 @@ import type { BoardHistoryLine, BoardItem } from '@shared/protocol'
 import { boardHoldLine } from '@shared/board/board-hold'
 import { useBoardHost } from '../board-host'
 import { useT } from '../../../i18n'
-import { relTime } from '../../lib/rel-time'
+import { isJustNow, relTime, wordsAgo } from '../../lib/rel-time'
 import { trace } from '../../lib/trace'
 import { BoardItemEditLine } from './BoardItemEditLine'
 import { BoardItemFold, useFirst } from './BoardItemFold'
 import { useActorName } from './BoardItemQuote'
+import { boardHistoryWords } from './board-history-words'
 
 const LOADED = 200
 const SHOWN = 20
@@ -35,8 +36,9 @@ function Said({ line }: { line: BoardHistoryLine }) {
   if (line.was) return <BoardItemEditLine who={who} was={line.was} />
   if (line.types) return <span>{`${who} · ${t('board-item.history.type', line.types)}`}</span>
   const hold = boardHoldLine(line)
-  const did = hold ? t(`board-item.history.hold.${hold}`) : line.action
-  return <span>{`${who} · ${did}${hold && line.detail ? `: ${line.detail}` : ''}`}</span>
+  const did = hold ? t(`board-item.history.hold.${hold}`) : boardHistoryWords(t, line.action)
+  const images = line.images ? ` · ${t('board-item.history.images', { count: line.images })}` : ''
+  return <span>{`${who} · ${did}${hold && line.detail ? `: ${line.detail}` : ''}${images}`}</span>
 }
 
 function HistoryLines({ lines, now }: { lines: readonly BoardHistoryLine[]; now: number }) {
@@ -60,14 +62,20 @@ export function BoardItemHistory({ item, now }: { item: BoardItem; now: number }
   const t = useT()
   const lines = useItemHistory(item)
   const [open, setOpen] = useState(false)
-  if (!lines.length) return null
+  const newest = lines[0]
+  if (!newest) return null
   return (
     <section className="bdi-hist">
-      <BoardItemFold open={open} onClick={() => setOpen(!open)}>
-        <span>
-          {t('board-item.history.title')} <span className="bdi-m">{lines.length}</span>
+      <div className="bdi-histline">
+        <BoardItemFold open={open} onClick={() => setOpen(!open)}>
+          <span>
+            {t('board-item.history.title')} <span className="bdi-m">{lines.length}</span>
+          </span>
+        </BoardItemFold>
+        <span className="bdi-m" data-tip={t.date(newest.at, { dateStyle: 'medium', timeStyle: 'short' })}>
+          {isJustNow(newest.at, now) ? t('board-item.history.updatedNow') : t('board-item.history.updated', { when: wordsAgo(t, newest.at, now) })}
         </span>
-      </BoardItemFold>
+      </div>
       {open && <HistoryLines lines={lines} now={now} />}
     </section>
   )

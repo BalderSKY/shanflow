@@ -2,6 +2,7 @@
 import { join } from 'path'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'fs'
 import { atomicWriteSync } from '../platform/atomic-write'
+import { eachSentSince, type PairFilter, type SentMessage } from './sent-messages'
 
 export interface ParsedMessage {
   from: string
@@ -18,6 +19,14 @@ export interface MessageRecord {
   at: string
   text: string
   title?: string
+  auto?: true
+}
+
+export interface MessageEntry {
+  fromTitle: string
+  text: string
+  title?: string
+  auto?: true
 }
 
 const toParsed = (r: MessageRecord): ParsedMessage => ({
@@ -31,7 +40,7 @@ const toParsed = (r: MessageRecord): ParsedMessage => ({
 export class ChatStore {
   public constructor(private readonly root: string) {}
 
-  public appendMessage(fromId: string, toId: string, entry: { fromTitle: string; text: string; title?: string }): void {
+  public appendMessage(fromId: string, toId: string, entry: MessageEntry): void {
     const dir = this.pairDir(fromId, toId)
     mkdirSync(dir, { recursive: true })
     let ts = Date.now()
@@ -42,7 +51,8 @@ export class ChatStore {
       to: toId,
       at: new Date(ts).toISOString(),
       text: entry.text.trim(),
-      ...(entry.title ? { title: entry.title } : {})
+      ...(entry.title ? { title: entry.title } : {}),
+      ...(entry.auto ? { auto: true } : {})
     }
     atomicWriteSync(join(dir, `${ts}.json`), JSON.stringify(record, null, 2))
   }
@@ -63,6 +73,10 @@ export class ChatStore {
       if (message) return message
     }
     return null
+  }
+
+  public eachSentSince(since: number, between: PairFilter, visit: (message: SentMessage) => void): Promise<void> {
+    return eachSentSince(this.root, since, between, visit)
   }
 
   public listPeers(sessionId: string): string[] {

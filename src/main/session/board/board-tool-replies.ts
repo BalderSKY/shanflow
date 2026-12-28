@@ -1,15 +1,17 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { z } from 'zod'
 import type { Board, BoardCommand, BoardItem } from '@shared/protocol'
-import { boardActorName, boardItemByNumber, boardItemReviewer, boardStageName, boardTypeOf, sameName } from '@shared/board/board-read'
+import { boardActorName, boardItemByNumber, boardItemReviewer, boardItemState, boardStageName, boardStageRecord, boardTypeOf, sameName } from '@shared/board/board-read'
 import { applyBoardTool, boardStageIdOf, boardTypeIdOf, type BoardCaller } from './board-tool-call'
-import type { FINISH_SHAPE, REVIEW_SHAPE, UPDATE_SHAPE } from './board-tool-defs'
-import { BOARD_STATUS_WORDS, boardStatusUnderHold } from './board-tool-text'
+import type { REVIEW_SHAPE, UPDATE_SHAPE } from './board-tool-defs'
+import { BOARD_STATUS_WORDS, boardStageLines, boardStatusUnderHold } from './board-tool-text'
 import { BOARD_TEXT_FIELDS, boardUserTextReplaced } from './board-user-text'
 
 type UpdateArgs = z.infer<z.ZodObject<typeof UPDATE_SHAPE>>
 
-type ChangeArgs = UpdateArgs & { op: Exclude<UpdateArgs['op'], 'assign' | 'move_back' | 'edit'> }
+type SetStatus = Extract<BoardCommand, { op: 'set_status' }>['status']
+
+type ChangeArgs = Omit<UpdateArgs, 'status'> & { op: Exclude<UpdateArgs['op'], 'assign' | 'move_back' | 'edit'>; status?: SetStatus | undefined }
 
 const quote = (text: string): string => JSON.stringify(text)
 
@@ -25,7 +27,12 @@ function whereNow(board: Board, itemNumber: number): string {
   const item = boardItemByNumber(board, itemNumber)
   if (!item || item.closed) return 'it is done.'
   if (item.status !== 'in_review') return `it moved to ${boardStageName(board, item.stageId)}.`
-  return `it waits for review by ${boardActorName(boardItemReviewer(board, item))}.`
+  return `it is ${BOARD_STATUS_WORDS[boardItemState(board, item)]} by ${boardActorName(boardItemReviewer(board, item))}.`
+}
+
+function withStage(board: Board, itemNumber: number, text: string): string {
+  const item = boardItemByNumber(board, itemNumber)
+  return [text, ...(item ? boardStageLines(board, item) : [])].join('\n')
 }
 
 const stageArg = (board: Board, stage: string | undefined): string | undefined => (stage === undefined ? undefined : boardStageIdOf(board, stage))
@@ -46,7 +53,9 @@ function assignReply(caller: BoardCaller, itemNumber: number, session: string | 
   if (others.length > 0)
     return `Several sessions in this project are named ${quote(session)}. Give the id of the one you mean: ${named.map((s) => s.id).join(', ')}.`
   const holder = { kind: 'session' as const, sessionId: only.id, name: only.title }
-  return applyBoardTool(caller, { op: 'assign', itemNumber, holder }, () => `Assigned #${itemNumber} to ${quote(holder.name)}.\nThe board didn't tell it.`)
+  return applyBoardTool(caller, { op: 'assign', itemNumber, holder }, (board) =>
+    withStage(board, itemNumber, `Assigned #${itemNumber} to ${quote(holder.name)}.\nThe board didn't tell it.`)
+  )
 }
 
 function moveBackReply(caller: BoardCaller, { number, stage = '', reason = '' }: UpdateArgs): string {
@@ -110,18 +119,28 @@ function statusSet({ number, op, status = 'in_progress', reason }: ChangeArgs): 
   return `#${number} is ${BOARD_STATUS_WORDS[is]}${why ? `: ${quote(why)}` : ''}.`
 }
 
+function startedReply(a: ChangeArgs, before: Board, board: Board): string {
+  const took = !boardItemByNumber(before, a.number)?.holder
+  return withStage(board, a.number, took ? `#${a.number} is In progress, and you now hold it.` : statusSet(a))
+}
+
+function gaveUpReply(n: number, before: Board): string {
+  return `You no longer hold #${n}.${boardItemByNumber(before, n)?.status === 'in_progress' ? ' It is To do.' : ''}`
+}
+
 function updateDone(a: ChangeArgs, before: Board, board: Board): string {
   const n = a.number
   switch (a.op) {
     case 'take':
-      return `You hold #${n}.`
+      return withStage(board, n, `You hold #${n}.`)
     case 'give_up':
-      return `You no longer hold #${n}.`
+      return gaveUpReply(n, before)
     case 'status':
+      return a.status === 'in_progress' ? startedReply(a, before, board) : statusSet(a)
     case 'put_on_hold':
       return statusSet(a)
     case 'take_off_hold':
-      return `Took #${n} off hold.\nIt is ${boardStatusUnderHold(boardItemByNumber(board, n)!)}`
+      return `Took #${n} off hold.\nIt is ${boardStatusUnderHold(board, boardItemByNumber(board, n)!)}`
     case 'note':
       return `Noted ${plural(a.outputs?.length ?? 0, 'output')} on #${n} in ${boardStageName(board, stageArg(board, a.stage) ?? boardItemByNumber(board, n)?.stageId ?? '')}.`
     case 'remove_output':
@@ -132,21 +151,30 @@ function updateDone(a: ChangeArgs, before: Board, board: Board): string {
 }
 
 export function updateReply(caller: BoardCaller, a: UpdateArgs): string {
-  const { op } = a
+  const { op, status } = a
   if (op === 'assign') return assignReply(caller, a.number, a.session)
   if (op === 'move_back') return moveBackReply(caller, a)
   if (op === 'edit') return editReply(caller, a)
-  if (op === 'status' && a.status === undefined) return 'Error: op status needs a status: todo, in_progress or blocked.'
+  if (op === 'status' && status === undefined) return 'Error: op status needs a status: todo, in_progress, waiting_for_approval or blocked.'
   if (op === 'remove_output' && a.output === undefined) return 'Error: op remove_output needs an output: its number in board_read.'
+  if (op === 'status' && status === 'waiting_for_approval') return finishReply(caller, a, 'ask_approval')
   const before = caller.core.get(caller.projectId)
-  const change: ChangeArgs = { ...a, op }
+  const change: ChangeArgs = { ...a, op, status: status === 'waiting_for_approval' ? undefined : status }
   return applyBoardTool(caller, updateCommand(before, change), (board) => updateDone(change, before, board))
 }
 
-export function finishReply(caller: BoardCaller, a: z.infer<z.ZodObject<typeof FINISH_SHAPE>>): string {
-  const stage = currentStageName(caller, a.number)
-  const command: BoardCommand = { op: 'finish', itemNumber: a.number, outputs: a.outputs }
-  return applyBoardTool(caller, command, (board) => `Finished ${stage} on #${a.number}: ${whereNow(board, a.number)}`)
+function wasAsked(board: Board, itemNumber: number): boolean {
+  const item = boardItemByNumber(board, itemNumber)
+  return item?.status === 'in_review' && !!boardStageRecord(item, item.stageId).asked
+}
+
+export function finishReply(caller: BoardCaller, { number, outputs = [] }: Pick<UpdateArgs, 'number' | 'outputs'>, op: 'finish' | 'ask_approval' = 'finish'): string {
+  const stage = currentStageName(caller, number)
+  return applyBoardTool(caller, { op, itemNumber: number, outputs }, (board) => {
+    caller.submitted(number)
+    const did = wasAsked(board, number) ? 'Asked for approval of' : 'Finished'
+    return withStage(board, number, `${did} ${stage} on #${number}: ${whereNow(board, number)}`)
+  })
 }
 
 export function reviewReply(caller: BoardCaller, a: z.infer<z.ZodObject<typeof REVIEW_SHAPE>>): string {

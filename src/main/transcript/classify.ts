@@ -54,7 +54,7 @@ export interface ClassifiedUserFrame {
   kind: UserFrameKind
   text: string
   attachedFiles: string[]
-  namedPaths?: string[]
+  pastedPaths?: Record<string, string>
   terminalOutput?: TerminalOutputPart[]
   pageNotes?: SentPageNote[]
   images: string[]
@@ -68,6 +68,7 @@ export interface ClassifiedUserFrame {
   framed?: ClassifiedUserFrame[]
   carried?: ClassifiedUserFrame
   wake?: WakeTask[]
+  handedBack?: string
   carry?: CarryFrame
   lateAnswers?: string[]
 }
@@ -103,6 +104,7 @@ export function classifyUserFrame(frame: TranscriptFrame): ClassifiedUserFrame |
     return classified('wake', { wake: wakeTasksFromText(extractText(content)) })
   const carry = parseCarryFrame(leadText(content))
   if (carry) return classified('carried', { carry })
+  if (frame.origin?.handback === true) return classified('wake', { handedBack: String(frame.origin.senderTaskId) })
   const peer = peerPrompt(frame.origin, content)
   if (peer) return peer
   if (typeof content === 'string') return classifyString(content, frame)
@@ -117,7 +119,8 @@ function peerPrompt(origin: FrameOrigin | undefined, content: FrameMessage['cont
       ? classified('prompt', { text: body.trim(), from: { title: name, project: '' } })
       : null
   }
-  return appPrompt(leadText(content))
+  const app = appPrompt(leadText(content))
+  return app && { ...app, images: Array.isArray(content) ? imageDataUrls(content) : [] }
 }
 
 function appPrompt(text: string): ClassifiedUserFrame | null {

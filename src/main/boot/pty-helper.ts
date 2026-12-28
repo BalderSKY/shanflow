@@ -2,15 +2,21 @@
 import { createRequire } from 'module'
 
 const PTY_HELPER = 'conpty_console_list_agent'
+const OWN_HELPER = `node-pty/lib/${PTY_HELPER}`
 
-export const ptyHelperPath = (argv: readonly string[]): string | undefined => argv.find((a) => a.includes(PTY_HELPER))
+const loadModule = (id: string): unknown => createRequire(__filename)(id)
 
-export function runPtyHelper(path: string, load: (path: string) => unknown, exit: (code: number) => void): void {
+export function answerPtyHelper(
+  argv: readonly string[],
+  platform: NodeJS.Platform,
+  exit: (code: number) => void,
+  load: (id: string) => unknown = loadModule
+): boolean {
+  if (platform !== 'win32' || !argv.some((a) => a.includes(PTY_HELPER))) return false
   try {
-    load(path)
+    load(OWN_HELPER)
   } catch {
   }
   exit(0)
+  return true
 }
-
-export const loadModule = (path: string): unknown => createRequire(__filename)(path)

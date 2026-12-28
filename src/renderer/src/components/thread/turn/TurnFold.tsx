@@ -146,8 +146,10 @@ function FoldRow({
   )
 }
 
-const loneGroup = (work: ReactElement[]): boolean =>
-  work.length === 1 && (work[0]!.type === GroupedActions || work[0]!.type === EditRollup || work[0]!.type === WakeRows)
+function loneGroup(work: ReactElement[]): boolean {
+  const steps = work.filter((n) => n.type !== WakeRows)
+  return steps.length <= 1 && steps.every((n) => n.type === GroupedActions || n.type === EditRollup)
+}
 
 export type ReportShut = (seg: number, shut: boolean) => void
 

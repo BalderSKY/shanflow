@@ -70,17 +70,24 @@ export interface FileReader {
 export function useFileReader(
   path: string,
   line?: number | undefined,
-  inline?: InlineDoc | undefined
+  inline?: InlineDoc | undefined,
+  opened?: { rendered?: boolean | undefined } | undefined
 ): FileReader {
   const [content, setContent] = useState<FileContent>()
   const [raw, setRaw] = useState(false)
-  const [preview, setPreview] = useState(false)
-  const [wrapPick, setWrapPick] = useState<boolean | null>(null)
-  const bodyRef = useRef<HTMLDivElement>(null)
-
   const inlineText = inline?.text
   const inlineData = inline?.dataUrl
   const handed = inlineText !== undefined || inlineData !== undefined
+  const asPage = !handed && line === undefined
+  const [preview, setPreview] = useState(asPage)
+  const [wrapPick, setWrapPick] = useState<boolean | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setPreview(opened?.rendered ?? asPage)
+    if (opened?.rendered !== undefined) setRaw(!opened.rendered)
+  }, [opened, path, asPage])
+
   useEffect(() => {
     if (!handed) return
     log('glance-inline', { path, bytes: (inlineText ?? inlineData ?? '').length })

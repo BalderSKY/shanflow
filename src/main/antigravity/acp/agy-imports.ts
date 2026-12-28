@@ -1,4 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { AGY_ACP_ID_PREFIX, AGY_DEFAULT_MODEL, agyAgentSessionId } from '@shared/antigravity'
 import type { ExternalSession } from '../../ports'
 import { AGY_IMPORTED_TURN, isUserStep, type LedgerEntry } from '../item-ids'
@@ -62,6 +64,13 @@ export class AgyImports {
     const agyId = agyIdOf(cid)
     if (!agyId || this.deps.record.has(cid)) return undefined
     return this.deps.summaries.byId(agyId) ? agyId : undefined
+  }
+
+  public deletedInAgy(cid: string): boolean {
+    const agyId = agyIdOf(cid)
+    if (!agyId) return false
+    const file = this.deps.summaries.byId(agyId)?.file ?? conversationFile(this.deps.dataDir(), agyId)
+    return existsSync(dirname(file)) && !existsSync(file)
   }
 
   public isWorkflowAgent(cid: string): boolean {

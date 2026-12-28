@@ -70,8 +70,9 @@ export class MessageRouter {
       deps.emit,
       deps.sessionId,
       (id) => deps.params.subAgentDroppedTokens?.(id) ?? 0,
-      (wake) => {
-        if (deps.generations.noteWake(wake)) this.work.woke()
+      {
+        onWake: (wake) => void (deps.generations.noteWake(wake) && this.work.woke()),
+        onAgentEnd: (id, ms) => deps.params.onSubAgentMessage?.({ type: 'system', subtype: 'agent_end', parent_tool_use_id: id, duration_ms: ms })
       }
     )
     this.notes = new NoteMapper(deps.emit, deps.sessionId, () => deps.generations.currentTurnId())
@@ -284,12 +285,12 @@ export class MessageRouter {
   private handleUser(msg: SdkMessage): void {
     const content = msg.message?.content
     if (!Array.isArray(content)) return
-    const { tool_use_result: toolUseResult, parent_tool_use_id: parent } = msg as { tool_use_result?: unknown; parent_tool_use_id?: string | null }
+    const { tool_use_result: toolUseResult } = msg as { tool_use_result?: unknown }
     for (const block of content) {
       if (block.type !== 'tool_result') continue
       const result = block as ToolResultBlock
       this.moves.onToolResult(result.tool_use_id, result.is_error, toolUseResult)
-      this.tasks.onToolResult(result.tool_use_id, toolUseResult, this.live && !parent)
+      this.tasks.onToolResult(result.tool_use_id)
       this.deps.actions.onToolResult(result, toolUseResult)
     }
   }

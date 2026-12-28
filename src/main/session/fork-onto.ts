@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import type { AgentEngine, OptionOverrides, Session, SessionWorktree } from '@shared/protocol'
 import { asSessionId, SCHEMA_VERSION, sessionRoot } from '@shared/protocol'
 import { ENGINE_IDS, ENGINE_NAME, sessionEngine } from '@shared/engines'
+import { modeOnto } from '@shared/modes'
 
 const FORK_MARK = ' (fork)'
 const ANY_FORK_MARK = new RegExp(` \\((?:(?:${ENGINE_IDS.map((e) => ENGINE_NAME[e]).join('|')}) )?fork\\)$`)
@@ -14,21 +15,23 @@ export interface ForkTo {
   into?: SessionWorktree | undefined
 }
 
-type Place = Pick<Session, 'groupId' | 'worktree' | 'enteredWorktree' | 'forkedFolder'>
+type Place = Pick<Session, 'groupId' | 'worktree' | 'enteredWorktree' | 'forkedFolder' | 'movedFolder'>
 
-function beside({ id, groupId, worktree, enteredWorktree, forkedFolder }: Session): Place {
+function beside({ id, groupId, worktree, enteredWorktree, forkedFolder, movedFolder }: Session): Place {
   return {
     ...(groupId ? { groupId } : {}),
     ...(worktree ? { worktree: { ...worktree, borrowedFrom: worktree.borrowedFrom ?? id } } : {}),
     ...(enteredWorktree ? { enteredWorktree: { ...enteredWorktree } } : {}),
-    ...(forkedFolder ? { forkedFolder } : {})
+    ...(forkedFolder ? { forkedFolder } : {}),
+    ...(movedFolder ? { movedFolder } : {})
   }
 }
 
 export function forkOnto(source: Session, target: AgentEngine, now: number, into?: SessionWorktree): Session {
-  const same = target === sessionEngine(source)
+  const own = sessionEngine(source)
+  const same = target === own
   const { extraDirs } = source
-  const options = same ? source.options && structuredClone(source.options) : withoutEngineOptions(source.options)
+  const options = same ? source.options && structuredClone(source.options) : carriedOptions(source.options, own, target)
   return {
     id: asSessionId(randomUUID()),
     projectId: source.projectId,
@@ -48,9 +51,10 @@ export function forkOnto(source: Session, target: AgentEngine, now: number, into
 
 const sameEngineTitle = (title: string): string => (title.endsWith(FORK_MARK) ? title : `${title}${FORK_MARK}`)
 
-function withoutEngineOptions(options: OptionOverrides | undefined): OptionOverrides | undefined {
+function carriedOptions(options: OptionOverrides | undefined, from: AgentEngine, to: AgentEngine): OptionOverrides | undefined {
   if (!options) return undefined
   const kept: OptionOverrides = { ...options }
   for (const key of ENGINE_OWN_OPTIONS) delete kept[key]
+  if (kept.permissionMode) kept.permissionMode = modeOnto(from, to, kept.permissionMode)
   return Object.keys(kept).length ? kept : undefined
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { spawn } from 'child_process'
 import { logger } from '../platform/logger'
+import { SHELL_READ_IN } from '../platform/moved-shell'
 import { userShell } from '../platform/user-shell'
 
 const slog = logger('shell-env')
@@ -45,6 +46,7 @@ function readLoginShellEnv(): Promise<NodeJS.ProcessEnv> {
     let child: ReturnType<typeof spawn>
     try {
       child = spawn(resolveShell(), ['-ilc', `printf %s '${MARK}'; command env; printf %s '${MARK}'`], {
+        cwd: SHELL_READ_IN,
         stdio: ['ignore', 'pipe', 'ignore'],
         windowsHide: true
       })

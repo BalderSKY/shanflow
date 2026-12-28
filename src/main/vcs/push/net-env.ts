@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { execFile } from 'child_process'
 import { resolveLoginShellEnv } from '../../boot/shell-env'
+import { programPath } from '../../platform/program-path'
+import { gitCall } from '../git-run'
 
 export interface GitRun {
   ok: boolean
@@ -26,7 +28,7 @@ export function runTool(
   const { cwd, env } = opts
   return new Promise((resolve) => {
     const child = execFile(
-      cmd,
+      programPath(cmd, env),
       args,
       { cwd, env, windowsHide: true, maxBuffer: MAX_BUFFER, timeout: opts.timeoutMs ?? 0, encoding: 'utf8' },
       (err, stdout, stderr) => {
@@ -39,8 +41,14 @@ export function runTool(
   })
 }
 
-export const gitNet = (cwd: string, args: string[], env: NodeJS.ProcessEnv, opts: RunOpts = {}): Promise<GitRun> =>
-  runTool('git', args, { ...opts, cwd, env })
+export async function gitNet(cwd: string, args: string[], env: NodeJS.ProcessEnv, opts: RunOpts = {}): Promise<GitRun> {
+  try {
+    const call = await gitCall(cwd, args, env)
+    return await runTool(call.file, call.args, { ...opts, cwd, env: call.env })
+  } catch (e) {
+    return { ok: false, stdout: '', stderr: (e as Error).message }
+  }
+}
 
 export async function gitRead(cwd: string, args: string[]): Promise<string | null> {
   const r = await gitNet(cwd, args, process.env)

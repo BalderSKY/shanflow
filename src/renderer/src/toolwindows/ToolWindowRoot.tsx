@@ -7,15 +7,17 @@ import { TerminalWindowApp } from './terminal/TerminalWindowApp'
 import { BrowserWindowApp } from './browser/BrowserWindowApp'
 import { TasksWindowApp } from './tasks/TasksWindowApp'
 import { BoardWindowApp } from './board/BoardWindowApp'
+import { SessionMapWindowApp } from './session-map/SessionMapWindowApp'
 
-export type HostedTool = Extract<ToolWindowTool, 'terminal' | 'browser' | 'tasks' | 'board'>
+export type HostedTool = Extract<ToolWindowTool, 'terminal' | 'browser' | 'tasks' | 'board' | 'sessionMap'>
 
-export const HOSTED_TOOLS: readonly HostedTool[] = ['terminal', 'browser', 'tasks', 'board']
+export const HOSTED_TOOLS: readonly HostedTool[] = ['terminal', 'browser', 'tasks', 'board', 'sessionMap']
 
 function ToolApp({ tool, scope }: { tool: HostedTool; scope: ToolScope | null }): React.JSX.Element {
   if (tool === 'terminal') return <TerminalWindowApp scope={scope} />
   if (tool === 'browser') return <BrowserWindowApp scope={scope} />
   if (tool === 'board') return <BoardWindowApp scope={scope} />
+  if (tool === 'sessionMap') return <SessionMapWindowApp scope={scope} />
   return <TasksWindowApp scope={scope} />
 }
 

@@ -4,7 +4,7 @@ import { useStore } from '../../../store'
 import { boardOnScreen } from '../../../store/dock-visibility'
 import { boardProjectId } from '../../../store/slices/board-surface'
 import { toolInWindow } from '../../../store/tool-scope'
-import { openBoardTopicUnfiltered } from '../../board/board-act'
+import { openBoardTopic } from '../../board/board-act'
 import { BoardTopicMark } from '../../board/marks/BoardTopicMark'
 import { projectBoard } from '../../composer/board-ref-store'
 import { activateProps } from '../../lib/activate'
@@ -15,7 +15,7 @@ function showBoardTopic(topicId: string): void {
   const projectId = boardProjectId(s)
   if (projectId && toolInWindow(s, 'board')) return void window.api.openBoardInWindow(projectId, { topicId })
   if (!boardOnScreen(s)) s.summonTool('board')
-  openBoardTopicUnfiltered(s, topicId)
+  openBoardTopic(s, topicId)
 }
 
 export function BoardTopicChip({ name }: { name: string }) {

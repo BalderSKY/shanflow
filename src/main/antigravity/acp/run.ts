@@ -17,11 +17,11 @@ import type { AcpNormalizer } from './normalize'
 import { promptBlocks } from './prompt'
 import { closeTurn, recordTurn, type CloseFacts } from './run-close'
 import type { AcpRunDeps, Live } from './run-deps'
-import { failedEnd, failureOf, isPassing, spokenEnd } from './run-end'
+import { failedEnd, failureOf, isPassing, phoneStop, spokenEnd } from './run-end'
 import { attachedTurn, type AttachedTurn } from './run-attached'
 import { clearConversation, compactHost, listenerHost, liveHost, steerHost, type RunParts } from './run-hosts'
 import { runListener } from './run-listener'
-import { newLive, newNormalizer, openSession, runCid, turnClock } from './run-open'
+import { newLive, newNormalizer, openSession, runCid, sayRenewed, turnClock, unaskedMark } from './run-open'
 import { AcpPrompts, IMAGES_LEFT_OUT } from './run-prompts'
 import { RunTitle } from './run-title'
 import type { AcpSession } from './sessions'
@@ -91,11 +91,11 @@ export class AcpRun implements AgentRun {
     this.changes = new TurnChanges(params.cwd)
     const steerable = this.kind === 'turn' && !params.attach && deps.profile.steer.reply !== 'rejected'
     this.steering = steerable ? new AcpSteering(steerHost(this.parts())) : undefined
-    const { sessionId, wake } = params
-    this.emit({ type: 'turn.started', sessionId, turnId: this.turnId, ...(this.steering ? { steerTraits: steerTraits(this.steering) } : {}), ...(wake ? { wake } : {}) })
+    const unasked = unaskedMark(deps, params, this.kind, this.ledger)
+    this.emit({ type: 'turn.started', sessionId: params.sessionId, turnId: this.turnId, ...(this.steering ? { steerTraits: steerTraits(this.steering) } : {}), ...(params.wake ? { wake: params.wake } : {}), ...unasked })
     params.status.turnAnnounced(params.attach ? 'self-started' : 'app')
     if (params.resume === undefined && this.kind !== 'clear' && this.kind !== 'remote') params.onAgentSessionId(agyAgentSessionId(this.cid))
-    this.entry = this.ledger.mint('prompt', this.turnId, { images: this.kind === 'turn' ? params.images : undefined })
+    this.entry = this.ledger.mint('prompt', this.turnId, { images: this.kind === 'turn' ? params.images : undefined, ...unasked })
     if (this.kind === 'turn') this.ledger.ranIn(params.cwd)
     deps.live(this, true)
     void Promise.resolve().then(() => this.start())
@@ -124,9 +124,6 @@ export class AcpRun implements AgentRun {
 
   public async applyLiveMode(mode: PermissionMode): Promise<void> {
     this.mode = mode
-    if (this.startedAt === undefined || !this.live) return
-    const { session } = this.live
-    await session.modes.apply(session.conn, session.acpSessionId, mode).catch((err: unknown) => log.warn(`mode not set: ${String(err)}`))
   }
 
   private async start(): Promise<void> {
@@ -139,13 +136,13 @@ export class AcpRun implements AgentRun {
     } catch (err) {
       if (this.ended) return
       if (this.abort.signal.aborted) this.end({ end: 'interrupted' })
-      else this.end(failedEnd(failureOf(err, this.startedAt !== undefined)))
+      else this.end(failedEnd(failureOf(err, this.startedAt !== undefined, this.deps.userSettings?.needOwnKey())))
     }
   }
 
   private async openAndSend(): Promise<void> {
     if (this.params.attach) return this.attachOpen()
-    const session = await openSession(this.deps, this.params, { cid: this.cid, mode: this.mode, signal: this.abort.signal, clock: this.clock, window: this.window })
+    const session = await openSession(this.deps, this.params, { cid: this.cid, signal: this.abort.signal, clock: this.clock, window: this.window })
     this.opened = true
     if (this.abort.signal.aborted) return this.abandon()
     const live = this.attach(session)
@@ -186,7 +183,8 @@ export class AcpRun implements AgentRun {
   private sendFirst(live: Live): void {
     const { session, pipeline } = live
     const carry = session.meta.pendingCarry
-    const { blocks, imagesLeftOut } = promptBlocks({ text: this.params.prompt, images: this.params.images ?? [], carry, takesImages: !!session.conn.caps.promptCapabilities?.image })
+    const note = this.kind === 'compact' ? undefined : sayRenewed(live, this.entry, (itemId) => this.emit({ type: 'conversation.renewed', sessionId: this.params.sessionId, itemId }))
+    const { blocks, imagesLeftOut } = promptBlocks({ text: this.params.prompt, images: this.params.images ?? [], carry: carry ?? note, takesImages: !!session.conn.caps.promptCapabilities?.image })
     if (imagesLeftOut) this.notice(IMAGES_LEFT_OUT)
     if (this.kind === 'compact') this.compaction.trigger()
     else pipeline.user(this.params.prompt)
@@ -245,7 +243,7 @@ export class AcpRun implements AgentRun {
     this.clock.report(this.params.sessionId)
     const point = this.silent || this.params.attach ? undefined : this.changes.take(this.entry.anchor, this.params.prompt)
     if (point) this.guarded('onChangePoint', () => this.params.onChangePoint?.(point))
-    this.guarded('onTurnComplete', () => this.params.onTurnComplete?.({ turnId: this.turnId, ...turnEndOf(end), needsContinue: false, compacted: this.compaction.compacted }))
+    this.guarded('onTurnComplete', () => this.params.onTurnComplete?.({ turnId: this.turnId, ...turnEndOf(end), ...phoneStop(end, this.params), needsContinue: false, compacted: this.compaction.compacted }))
     this.title.ended()
     this.endedSignal()
     this.resolveDone({ needsContinue: false, compacted: this.compaction.compacted })

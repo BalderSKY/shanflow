@@ -7,6 +7,7 @@ import { browserSubtitle } from './browser/tool-rows'
 import { terminalDetail, terminalSubtitle } from './terminal/tool-rows'
 import { computerSubtitle } from './computer/tool-rows'
 import { boardSubtitle } from './session/board/board-tool-rows'
+import { sessionMapSubtitle } from './session/session-map/map-tool-rows'
 import { parseWorkflowMeta } from './transcript/workflow-meta'
 import { cardForm } from './card-form'
 
@@ -141,7 +142,7 @@ export function summarize(
     case 'Skill':
       return typeof i.skill === 'string' ? i.skill : 'skill'
     default:
-      return browserSubtitle(toolName, i) ?? terminalSubtitle(toolName, i) ?? computerSubtitle(toolName, i) ?? boardSubtitle(toolName, i) ?? unknownToolTitle(toolName)
+      return browserSubtitle(toolName, i) ?? terminalSubtitle(toolName, i) ?? computerSubtitle(toolName, i) ?? boardSubtitle(toolName, i) ?? sessionMapSubtitle(toolName) ?? unknownToolTitle(toolName)
   }
 }
 

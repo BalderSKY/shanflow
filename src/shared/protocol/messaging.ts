@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { BoardActor } from './board'
+import type { BoardImageFile } from './board-images'
 import type { ProjectId } from './brand'
 import type { BaseEvent } from './domain'
 import type { FamilyRelation, UserNest } from './nesting'
-import type { PromptAttachments, SendCommand } from './session-options'
+import type { PromptAttachments, PromptImage, SendCommand } from './session-options'
 
 export interface BoardReviewNote {
   itemNumber: number
@@ -12,6 +13,7 @@ export interface BoardReviewNote {
   by: BoardActor
   nextStage?: string | undefined
   comment?: string | undefined
+  images?: Pick<BoardImageFile, 'name' | 'path'>[] | undefined
 }
 
 export interface MessageProvenance {
@@ -69,6 +71,7 @@ export interface ConversationSummary {
   lastTitle?: string
   lastAt: string
   lastFromTitle: string
+  lastMine: boolean
 }
 
 export interface AgentQuestion {
@@ -113,6 +116,7 @@ export type MessagingEvent =
       delivery?: InboundDelivery
       nest?: UserNest
       board?: BoardReviewNote
+      images?: PromptImage[]
     })
   | (BaseEvent & {
       type: 'message.sent'
@@ -151,6 +155,7 @@ export type MessagingEvent =
   | (BaseEvent & {
       type: 'message.confirm'
       requestId: string
+      targetId: string
       targetTitle: string
       projectId: ProjectId
       projectName: string

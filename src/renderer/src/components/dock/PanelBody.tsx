@@ -8,11 +8,13 @@ import { BrowserSurface } from '../browser/BrowserSurface'
 import { DetailsSurface } from '../details/DetailsSurface'
 import { AsidesDock } from '../AsidesView'
 import { BoardPanel } from '../board/BoardPanel'
+import { SessionMapPanel } from '../session-map/SessionMapPanel'
+import { MessagesPanel } from '../messages/MessagesPanel'
 import { ToolEdge } from '../lib/placement/ToolEdge'
 import { dockTool } from '../../dockTool'
 import { dockLiveTargets } from '../../dockGeometry'
 
-const OTHER_FACETS: ReadonlySet<string> = new Set(['files', 'browser', 'details', 'asides', 'terminal', 'board'])
+const OTHER_FACETS: ReadonlySet<string> = new Set(['files', 'browser', 'details', 'asides', 'terminal', 'board', 'sessionMap', 'messages'])
 
 const dockPane = (): HTMLElement | null => document.querySelector('.dock-right > .panel')
 
@@ -39,6 +41,10 @@ export function PanelBody({ reviewDocked, tasksFacet }: { reviewDocked: boolean;
       <AsidesDock />
     ) : panelFacet === 'board' ? (
       <BoardPanel placement="dock" />
+    ) : panelFacet === 'sessionMap' ? (
+      <SessionMapPanel placement="dock" />
+    ) : panelFacet === 'messages' ? (
+      <MessagesPanel placement="dock" />
     ) : (
       <TerminalSurface placement="dock" />
     )

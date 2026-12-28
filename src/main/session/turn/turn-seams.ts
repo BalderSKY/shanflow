@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { ScheduleCoreRef } from '../schedule/schedule-core'
 import type { BoardCoreRef } from '../board/board-core'
+import type { SessionMapCoreRef } from '../session-map/session-map-core'
 import type { ScheduleGate } from '../schedule/schedule-gate'
 import type { AgentEvent, AgentQuestion, ElicitationAnswer, ScheduleNote } from '@shared/protocol'
 import type { McpElicitationRequest, PermissionOutcome, SettledEntry, ToolPermissionRequest, UserInputAsk } from '../../ports'
@@ -48,6 +49,7 @@ export interface TurnSeams {
   emit(event: AgentEvent): void
   schedules?: ScheduleCoreRef
   board?: BoardCoreRef
+  sessionMap?: SessionMapCoreRef
   gates: TurnGates
   messaging: AgentMessaging
   events: TurnEvents

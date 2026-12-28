@@ -83,7 +83,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   }, [asideReveal, historyRead, items, sessionId])
   useEffect(() => () => useStore.getState().clearAsideReveal(), [sessionId])
 
-  const metas = turnMeta(view.blocks)
+  const metas = turnMeta(view.blocks, engine)
   const last = view.blocks.length - 1
   const settling = lastSettling(view.blocks)
 

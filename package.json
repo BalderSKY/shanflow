@@ -1,6 +1,6 @@
 {
   "name": "claude-code-ui",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "ShanFlow",
   "main": "./out/main/index.cjs",
   "author": "Mai Hữu Lợi",
@@ -23,8 +23,8 @@
     "codex:bindings": "node scripts/codex-bindings.mjs",
     "codex:bundle": "node scripts/codex-bundle.cjs",
     "e2e": "node scripts/e2e.mjs",
-    "dist:shanflow": "APP_FLAVOR=shanflow npm run build && npm run check:leaks && APP_FLAVOR=shanflow electron-builder --mac --dir --config electron-builder.config.cjs",
-    "dmg:shanflow": "APP_FLAVOR=shanflow npm run build && npm run check:leaks && APP_FLAVOR=shanflow electron-builder --mac --config electron-builder.config.cjs",
+    "dist:shanflow": "APP_FLAVOR=shanflow npm run build && npm run check:leaks && npm run notices:check && APP_FLAVOR=shanflow electron-builder --mac --dir --config electron-builder.config.cjs",
+    "dmg:shanflow": "APP_FLAVOR=shanflow npm run build && npm run check:leaks && npm run notices:check && APP_FLAVOR=shanflow electron-builder --mac --config electron-builder.config.cjs",
     "appimage:shanflow": "APP_FLAVOR=shanflow npm run build && npm run check:leaks && APP_FLAVOR=shanflow electron-builder --linux --config electron-builder.config.cjs",
     "appimage": "npm run appimage:shanflow",
     "dist": "npm run dist:shanflow",
@@ -35,7 +35,8 @@
     "check:leaks": "node scripts/check-build-leaks.mjs",
     "pack:extension": "node scripts/pack-chrome-extension.mjs",
     "notices": "node scripts/licence-notices.mjs",
-    "notices:write": "node scripts/licence-notices.mjs --write"
+    "notices:write": "node scripts/licence-notices.mjs --write",
+    "notices:check": "node scripts/licence-notices.mjs --check"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.354",

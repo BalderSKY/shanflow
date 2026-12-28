@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { sanitizeSvg } from './sanitize'
+import { drawApart, sanitizeDiagram } from './sanitize'
 import { trace } from '../components/lib/trace'
 import { Plus, Minus } from '../components/icons'
 import { docZoom } from '../fontScale'
@@ -43,13 +43,14 @@ export function useMermaidSvg(chart: string): MermaidSvg {
           startOnLoad: false,
           theme: dark ? 'dark' : 'default',
           securityLevel: 'strict',
+          suppressErrorRendering: true,
           htmlLabels: false,
           flowchart: { htmlLabels: false }
         })
-        return mermaid.render(idRef.current, chart)
+        return drawApart(idRef.current, (holder) => mermaid.render(idRef.current, chart, holder))
       })
       .then(({ svg }) => {
-        if (!cancelled) setSvg(sanitizeSvg(svg))
+        if (!cancelled) setSvg(sanitizeDiagram(svg, idRef.current))
       })
       .catch((err) => {
         log.error('mermaid-parse', { err: String(err) })

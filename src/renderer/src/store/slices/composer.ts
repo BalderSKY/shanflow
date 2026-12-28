@@ -2,6 +2,7 @@
 import type { BrowserImage, PromptFile, PromptImage, SlashCommand } from '@shared/protocol'
 import type { ComposerBlock, ComposerDoc, DocSeg, Forecast, SkillInfo, State } from '../types'
 import { joinDocs, textDoc } from '../composer-doc'
+import { saveStoredDraft } from '../saved-drafts'
 import { fromPalette } from '../skills'
 import type { EventHandlers, Slice } from './kit'
 import { createDictationSlice, type DictationSlice } from './dictation'
@@ -114,15 +115,18 @@ export const createComposerSlice: Slice<ComposerSlice & DictationSlice> = (set, 
   clearPendingBrowserImage: () => set((s) => (s.pendingBrowserImage === null ? s : { pendingBrowserImage: null })),
   clearPendingRestore: () => set((s) => (s.pendingRestore === null ? s : { pendingRestore: null })),
   requestRestore: (text, images) => set({ pendingRestore: { doc: textDoc(text, images), focus: true } }),
-  restoreDoc: (sessionId, doc, focus = false) =>
+  restoreDoc: (sessionId, doc, focus = false) => {
     set((s) => {
-      if (sessionId === s.activeId || (sessionId === 'new' && s.view === 'new')) {
+      const boxOnScreen = s.view === 'session' ? s.activeId : s.view
+      if (sessionId === boxOnScreen) {
         const p = s.pendingRestore
         return { pendingRestore: p ? { doc: joinDocs([doc, p.doc]), focus: p.focus || focus } : { doc, focus } }
       }
       const parked = s.parkedRestores[sessionId]
       return { parkedRestores: { ...s.parkedRestores, [sessionId]: parked ? joinDocs([doc, parked]) : doc } }
-    }),
+    })
+    if (get().parkedRestores[sessionId]) saveStoredDraft(get(), sessionId)
+  },
   takeParkedRestore: (key) => {
     const doc = get().parkedRestores[key]
     if (doc) {

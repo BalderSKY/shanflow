@@ -1,5 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import type { AgentEngine } from '@shared/protocol'
+import { forksAsText } from '@shared/engines'
 import type { ThreadItem } from '../../store'
+import { isNewConversation } from '../../thread/new-conversation'
 import { subAgentParentId } from './units'
 
 export type Block =
@@ -126,12 +129,14 @@ export interface TurnMeta {
   lineForkBefore?: string | null | undefined
 }
 
-export function turnMeta(blocks: Block[]): TurnMeta[] {
+export function turnMeta(blocks: Block[], engine: AgentEngine): TurnMeta[] {
   const forks = forkPoints(blocks)
+  const forgotten = forksAsText(engine) ? -1 : blocks.findLastIndex((b) => b.kind === 'assist' && b.items.some(isNewConversation))
   let at: number | undefined
   return blocks.map((b, i) => {
     if (b.kind === 'user') at = b.item.at
     else if (b.items[0]!.role === 'wake') at = b.items[0]!.at
+    if (i <= forgotten) return { at }
     const lines = b.kind === 'assist' ? linesAfterTurn(b.items) : []
     if (!lines.length) return { at, forkBefore: forks[i] }
     const before = lines[0]!.compact?.checkpointUuid ? lines[0]!.id : forks[i]
@@ -149,7 +154,7 @@ function linesAfterTurn(items: ThreadItem[]): CompactionItem[] {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i]!
     if (isLine(it)) lines.unshift(it)
-    else if (it.role !== 'nestRecord' && it.role !== 'carried') break
+    else if (it.role !== 'nestRecord' && it.role !== 'carried' && !isNewConversation(it)) break
   }
   return lines
 }

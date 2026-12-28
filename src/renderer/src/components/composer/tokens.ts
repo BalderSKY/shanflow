@@ -91,7 +91,7 @@ export function refLabel(b: ComposerBlock): RefLabel {
     const more = lineCount(b.text) - 1
     return { slot: first, slotKind: 'prev', count: more > 0 ? getT()('composer.ref.more', { count: more }) : '' }
   }
-  return { glyph: '≣', slot: first, slotKind: 'prev', count: getT()('composer.ref.lines', { count: String(lineCount(b.text)) }) }
+  return { glyph: '≣', slot: first, slotKind: 'prev', count: getT()('composer.ref.lines', { count: lineCount(b.text) }) }
 }
 
 export function byteLabel(n: number): string {

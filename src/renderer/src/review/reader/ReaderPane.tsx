@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { LineRange } from '../../fileviewer/fileFind'
 import { docZoom } from '../../fontScale'
 import { EmptyGut, PaneRow, TailRow, type RowCtx } from './PaneRow'
@@ -86,11 +86,11 @@ export function ReaderPane({
     const next = visibleRange(arith, el.scrollTop, el.clientHeight)
     setRange((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next))
   }
-  useLayoutEffect(recompute, [windowed, arith])
 
   useLayoutEffect(() => {
     if (arith) {
       onLayout()
+      recompute()
       return
     }
     const el = linesRef.current
@@ -113,7 +113,7 @@ export function ReaderPane({
     onScroll()
   })
   const lead = useEffectEvent(onLead)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
     el.addEventListener('scroll', scroll, { passive: true })

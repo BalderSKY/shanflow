@@ -28,12 +28,12 @@ export const createInsightsSlice: Slice<InsightsSlice> = (set, get) => ({
   planHistory: {},
 
   openDashboard() {
-    set({ view: 'dashboard', usageProjectId: null, activeId: null, agentStack: [], magnify: null, focusedPeerId: null, changesScope: null })
+    set({ view: 'dashboard', usageProjectId: null, activeId: null, agentStack: [], magnify: null, changesScope: null })
     void get().loadUsageStats()
   },
 
   openUsage(projectId) {
-    set({ view: 'usage', usageProjectId: projectId, activeId: null, agentStack: [], magnify: null, focusedPeerId: null, changesScope: null })
+    set({ view: 'usage', usageProjectId: projectId, activeId: null, agentStack: [], magnify: null, changesScope: null })
     if (!get().usageStats) void get().loadUsageStats()
   },
 

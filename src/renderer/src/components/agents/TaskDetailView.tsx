@@ -84,7 +84,9 @@ function OutputFile({ path, onOpen }: { path: string; onOpen: TaskDetailActs['on
       <span className="ad-section-label">{t('schedules.bg.outputFile')}</span>
       <button className="ad-outfile-open" data-tip={fullWindowTip(path)} onClick={(e) => onOpen(path, e)}>
         <FileText />
-        <code>{path}</code>
+        <code>
+          <bdi>{path}</bdi>
+        </code>
       </button>
     </div>
   )

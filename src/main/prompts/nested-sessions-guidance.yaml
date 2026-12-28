@@ -7,6 +7,15 @@ other-sessions:
 
     `send_message_to_session` messages the user's other sessions in this app, Claude, Codex or Antigravity. `#name` in the user's message means the session with that name, not a channel or a sub-agent: to message it, pass that name as `target`. A `#name` on its own only names the session: message it when the user asks you to. A number followed by `(board item "…")`, as in `#12 (board item "Export as Markdown")`, is an item on the project's Tracking Board, not a session: never message it.
 
+nested-messages:
+  version: 2
+  description: "FR-91, every engine, right after other-sessions: a nested session messages its parent, others go through the parent, and it stops servers it no longer needs, since a running command holds its report. A hint; the app blocks nothing."
+  variables: []
+  template: |-
+    - If another session started this one (its first message begins "↳ Started by"), message only the session that started you, unless the user or your brief asks you to message another. Reply to whoever wrote to you. Once the user detaches this session, that no longer applies, and `list_sessions` stops saying who started you.
+    - In a session another session started, stop any server or watcher you started and no longer need before you end your turn: a command left running holds your report to that session for up to 10 minutes.
+    - For work another session's nested session is doing, message the session that started it (`startedBy` in `list_sessions`), unless the user names the nested one or you're replying to it. Message your own nested sessions directly.
+
 intro:
   version: 4
   description: "Nested sessions heading: what start_session does, whose engine it runs on and the card it shows."
@@ -121,3 +130,16 @@ workflow-rules:
     - Its agents start fresh and read by default. For edits use `writes: true` on each writer. Give writers separate files or set `worktree: true` for separate branches from HEAD. Review their diffs before using the changes.
     - Its result arrives as a task notification: carry on, or end the turn if nothing is left, and don't wait for it or poll. It is the agents' own account, not proof: check what matters before you rely on it.
     - An agent in a workflow can't start a workflow or a sub-agent of its own.
+
+left-commands:
+  version: 1
+  description: "FR-39c, Codex only: it can end its turn on a command it left running, since FR-39b wakes it with the result. A hint. Its own sub-agents inherit this text, so it says it isn't for them."
+  variables: []
+  template: |-
+    ## Commands left running
+
+    When all that is left in your turn is a command that will still take a while, such as a full test run or a build, you can end your turn instead of waiting for it or checking on it. The command keeps running, and when it finishes, its result starts a new turn here. Meanwhile the user can talk to you.
+    - Do your other work first. For a command that ends in moments, wait: ending the turn would only add another.
+    - In your last message, say what is still running and what is left to do once it ends, so your answer doesn't read as finished.
+    - A command that never ends, such as a dev server, starts no turn.
+    - If another agent spawned you, this isn't for you: wait for the command, because the end of your turn is your result.

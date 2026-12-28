@@ -2,19 +2,22 @@
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import type { OpenRequest, PrDraft, PrParticipant } from '@shared/protocol'
+import { programPath } from '../platform/program-path'
 import { fromExists, saysExists } from './already-exists'
+import { runGit } from './git-run'
 import { parseRemoteUrl } from './push/remote-url'
 import { DIAG_TIMEOUT_MS, toolEnv } from './push/net-env'
 import { cached } from './push/gh'
 
 const exec = promisify(execFile)
-const glab = async (args: string[], cwd?: string, timeout = 60_000) =>
-  exec('glab', args, { cwd, env: { ...(await toolEnv()), NO_COLOR: '1' }, timeout, maxBuffer: 32 * 1024 * 1024 })
+const glab = async (args: string[], cwd?: string, timeout = 60_000) => {
+  const env = { ...(await toolEnv()), NO_COLOR: '1' }
+  return exec(programPath('glab', env), args, { cwd, env, timeout, maxBuffer: 32 * 1024 * 1024 })
+}
 
 export async function isGitLabRemote(cwd: string): Promise<boolean> {
   try {
-    const { stdout } = await exec('git', ['remote', 'get-url', 'origin'], { cwd })
-    return /gitlab/i.test(parseRemoteUrl(stdout).host ?? '')
+    return /gitlab/i.test(parseRemoteUrl(await runGit(cwd, ['remote', 'get-url', 'origin'])).host ?? '')
   } catch {
     return false
   }
@@ -46,7 +49,7 @@ export async function createMr(cwd: string, draft: PrDraft): Promise<string> {
   } catch (e) {
     const { stderr, message } = e as Error & { stderr?: string }
     const said = fromExists(stderr?.trim() || message)
-    const existing = saysExists(said) && (await openMr(cwd, (await exec('git', ['branch', '--show-current'], { cwd })).stdout.trim()))
+    const existing = saysExists(said) && (await openMr(cwd, (await runGit(cwd, ['branch', '--show-current'])).trim()))
     throw new Error(existing ? `${said}\n${existing.url}` : said)
   }
 }

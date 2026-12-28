@@ -1,12 +1,15 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { query, type HookCallback, type Query, type SDKCompactBoundaryMessage, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { CanUseTool, HookCallback, Query, SDKCompactBoundaryMessage, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { CrossAgentOutcome, CrossAgentRunner, CrossAgentSink, CrossAgentSpec } from '../ports/cross-agent'
 import { writerPath } from '../allowed-root'
+import { guardedPaths, guardedPatterns, isGuardedFile, otherWorktrees } from '../guarded-files'
+import { GUARDED_FILE_REFUSAL } from '../prompts/writer-agent'
 import { parseSubAgentRuns } from '../history/subagent-transcripts'
 import { MessageBlocks } from '../transcript/message-blocks'
 import { logger } from '../platform/logger'
 import { resultErrorText, resultIndicatesFailure } from './messages'
 import { loginShellEnvReady, makeClaudeSpawn, resolveClaudeBinary, sdkSpawnEnv } from './env'
+import { startClaude } from './start-claude'
 import { proxyFlagEnv } from './proxy-route'
 import { ActionTracker, type ToolResultBlock, type ToolUseBlock } from './turn/actions'
 import { SDK_EFFORT } from './turn/options'
@@ -22,14 +25,23 @@ const onlyReads: HookCallback = async (input) =>
     ? {}
     : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: READ_ONLY_REFUSAL } }
 
-const insideFolder = (cwd: string): HookCallback => async (input) => {
+const editsInside = ({ cwd, bypass }: CrossAgentSpec, tool: string, args: { file_path?: unknown }): boolean =>
+  ['Write', 'Edit'].includes(tool) && typeof args.file_path === 'string' && writerPath(cwd, args.file_path, cwd, bypass)
+
+const insideFolder = (spec: CrossAgentSpec): HookCallback => async (input) => {
   if (!('tool_name' in input)) return {}
   const args = input.tool_input as { file_path?: string; dangerouslyDisableSandbox?: boolean }
   if (READ_TOOLS.includes(input.tool_name)) return {}
   if (input.tool_name === 'Bash' && !args.dangerouslyDisableSandbox) return {}
-  if (['Write', 'Edit'].includes(input.tool_name) && typeof args.file_path === 'string' && writerPath(cwd, args.file_path)) return {}
-  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Only sandboxed commands and edits in the assigned folder are allowed.' } }
+  if (editsInside(spec, input.tool_name, args)) return {}
+  const guarded = !spec.bypass && typeof args.file_path === 'string' && isGuardedFile(args.file_path)
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: guarded ? GUARDED_FILE_REFUSAL : 'Only sandboxed commands and edits in the assigned folder are allowed.' } }
 }
+
+const answerFor = (spec: CrossAgentSpec): CanUseTool => async (tool, input) =>
+  spec.writes && spec.bypass && editsInside(spec, tool, input)
+    ? { behavior: 'allow', updatedInput: input }
+    : { behavior: 'deny', message: spec.writes ? 'Background agents cannot ask for approval.' : READ_ONLY_REFUSAL }
 
 interface Usage {
   input_tokens?: number
@@ -135,7 +147,7 @@ export async function runClaudeCrossAgent(spec: CrossAgentSpec, sink: CrossAgent
     await loginShellEnvReady()
     if (spec.signal.aborted) return run.outcome(true)
     const env = sdkSpawnEnv(spec.spawnEnv, 'main')
-    handle = query({
+    handle = await startClaude({
       prompt: spec.prompt,
       options: {
         cwd: spec.cwd,
@@ -147,9 +159,9 @@ export async function runClaudeCrossAgent(spec: CrossAgentSpec, sink: CrossAgent
         mcpServers: {},
         tools: spec.writes ? [...READ_TOOLS, 'Edit', 'Write', 'Bash'] : READ_TOOLS,
         permissionMode: spec.writes ? 'acceptEdits' : 'default',
-        canUseTool: async () => ({ behavior: 'deny', message: spec.writes ? 'Background agents cannot ask for approval.' : READ_ONLY_REFUSAL }),
-        hooks: { PreToolUse: [{ hooks: [spec.writes ? insideFolder(spec.cwd) : onlyReads] }] },
-        ...(spec.writes && { sandbox: { enabled: true, excludedCommands: [], failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true, filesystem: { allowWrite: spec.gitRoots ?? [] } } }),
+        canUseTool: answerFor(spec),
+        hooks: { PreToolUse: [{ hooks: [spec.writes ? insideFolder(spec) : onlyReads] }] },
+        ...(spec.writes && { sandbox: { enabled: true, excludedCommands: [], failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true, filesystem: { allowWrite: spec.gitRoots ?? [], denyWrite: spec.bypass ? [] : [guardedPaths, otherWorktrees, guardedPatterns].flatMap((of) => of(spec.cwd, spec.gitRoots ?? [])) } } }),
         settings: proxyFlagEnv(spec.spawnEnv, env),
         settingsDelivery: 'initialize',
         thinking: { type: 'adaptive', display: 'summarized' },

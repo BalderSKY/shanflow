@@ -4,7 +4,7 @@ import type { State } from './types'
 
 type ScopeState = Pick<State, 'activeId' | 'sessions'>
 
-export const PROJECT_TOOLS: readonly ToolWindowTool[] = ['files', 'terminal', 'board']
+export const PROJECT_TOOLS: readonly ToolWindowTool[] = ['files', 'terminal', 'board', 'sessionMap']
 
 export function toolScope(s: ScopeState, tool: ToolWindowTool): ToolScope | null {
   const sessionId = s.activeId

@@ -7,6 +7,7 @@ export const CHANNELS = {
   fileOpen: 'api:fileopen',
   findResult: 'api:findresult',
   fileChanged: 'api:filechanged',
+  demoBlocked: 'api:demoblocked',
   reviewChanges: 'api:reviewchanges',
   timeline: 'api:timeline',
   ptyInput: 'api:ptyinput',
@@ -21,6 +22,7 @@ export type CommandName = Exclude<
   | 'onFileOpen'
   | 'onFindResult'
   | 'onFileChanged'
+  | 'onDemoBlocked'
   | 'onReviewChanges'
   | 'onTimeline'
   | 'platform'

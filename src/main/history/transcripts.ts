@@ -7,10 +7,11 @@ import {
   statSync,
   mkdirSync,
   renameSync,
+  rmSync,
   unlinkSync,
   type Stats
 } from 'fs'
-import { projectTranscriptsDir, transcriptPath } from '../transcript'
+import { claudeConfigDir, projectTranscriptsDir, transcriptPath } from '../transcript'
 import { discardPlanDecisions } from '../transcript/plan-decision-sidecar'
 import { discardRewindRoots } from '../transcript/rewind-sidecar'
 import { discardThinkingSidecar } from '../transcript/thinking-sidecar'
@@ -21,6 +22,7 @@ import { RenameLog } from './rename-log'
 import type { DiscoveredSession } from '../ports/transcript-store'
 
 export type { DiscoveredSession }
+export { conversationGone } from '../transcript'
 
 const tlog = logger('transcripts')
 
@@ -55,11 +57,19 @@ export function deleteTranscript(projectPath: string, agentSessionId: string): b
     discardThinkingSidecar(agentSessionId)
     discardRewindRoots(agentSessionId)
     discardPlanDecisions(agentSessionId)
+    discardEditCopies(agentSessionId)
     return existed
   } catch (e) {
     tlog.warn(`deleteTranscript failed for ${agentSessionId.slice(0, 8)} (may linger in CLI picker): ${e instanceof Error ? e.message : e}`)
     return false
   }
+}
+
+const isPlainName = (id: string): boolean => /^[\w-]+$/.test(id)
+
+function discardEditCopies(agentSessionId: string): void {
+  if (!isPlainName(agentSessionId)) return
+  rmSync(join(claudeConfigDir(), 'file-history', agentSessionId), { recursive: true, force: true })
 }
 
 const EMPTY_MIN_AGE_MS = 60_000

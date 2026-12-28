@@ -8,8 +8,10 @@ export function fmtTokens(n: number): string {
 }
 
 export function formatDuration(ms?: number): string | undefined {
-  if (!ms || ms < 0) return undefined
-  const total = Math.floor(ms / 1000)
+  return ms && ms > 0 ? unitWords(Math.round(ms / 1000)) : undefined
+}
+
+function unitWords(total: number): string {
   const h = Math.floor(total / 3600)
   const m = Math.floor((total % 3600) / 60)
   const s = total % 60
@@ -18,8 +20,7 @@ export function formatDuration(ms?: number): string | undefined {
 }
 
 export function formatStopwatch(ms?: number): string | undefined {
-  if (ms == null || ms < 0) return undefined
-  return formatDuration(ms) ?? '0s'
+  return ms == null || ms < 0 ? undefined : unitWords(Math.floor(ms / 1000))
 }
 
 export function tokensShort(n?: number): string {

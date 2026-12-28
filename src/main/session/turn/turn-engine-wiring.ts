@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { externalEngines, type Ports } from '../../ports'
+import { externalEngines, type CommandsEnded, type Ports } from '../../ports'
 import type { TurnConfigResolver } from './turn-config'
 import type { TurnSeams } from './turn-seams'
 import type { TurnEvents } from './turn-events'
@@ -20,11 +20,13 @@ import { RunCallbackFactory } from './run-callbacks'
 import { PromptMirror } from '../remote-sync/prompt-mirror'
 import { wireGateHandOff } from './gate-handoff'
 import { EnteredWorktrees } from '../entered-worktree'
+import { folderGone, requireSession } from '../session-lookup'
 import { EngineWorkflows } from '../workflows/engine-workflows'
 import { CallCards, WORKFLOW_CARDS } from '../cross-agent/call-cards'
 import { CrossAgents, type CrossAgentHost } from '../cross-agent/cross-agents'
+import { writerCard } from '../cross-agent/writer-card'
 import { AppWork } from '../cross-agent/app-work'
-import { wakeWithResult } from '../cross-agent/result-wake'
+import { CommandWakes, wakeWithResult } from '../cross-agent/result-wake'
 import { EngineGate } from '../lineage/engine-gate'
 import { logger } from '../../platform/logger'
 
@@ -62,7 +64,8 @@ export function buildTurnEngineState(ports: Ports, config: TurnConfigResolver, e
   const warmPark = new WarmParkManager(ports, config, {
     isRunning: (id) => registry.isRunning(id),
     clearTurnCtx: (id) => registry.deleteCtx(id),
-    notifyWarmth: () => events.publish('warmthChanged')
+    notifyWarmth: () => events.publish('warmthChanged'),
+    folderGone: (id) => folderGone(ports, requireSession(ports, id))
   })
   const appWork = new AppWork((id) => {
     if (!status.isMidTurn(id)) events.publish('backgroundAgentsEnded', id)
@@ -85,6 +88,7 @@ export function buildTurnEngineCollaborators(
   const engines = new EngineGate(ports)
   const host: CrossAgentHost = {
     permissionMode: (session) => config.effectiveOptions(session, registry.ctx(session.id)?.perCall).permissionMode,
+    askWriter: writerCard(seams.gates, (id) => ports.sessionStore.getSession(id)?.projectPath ?? ''),
     emit: seams.emit,
     wake: (id, prompt, wake) =>
       wakeWithResult({ runs: registry, pushSteer: (s, p) => dispatch.pushSteer(s, p), runTurn: (req) => runner.runTurn(req) }, id, prompt, wake),
@@ -92,7 +96,12 @@ export function buildTurnEngineCollaborators(
   }
   const crossAgents = new CrossAgents(ports, engines, host)
   const workflows = new EngineWorkflows(ports, engines, host, new CallCards(WORKFLOW_CARDS))
-  const callbacks = new RunCallbackFactory(ports, config, seams, { registry, warmPark, compaction, idlePark, unsend, crossAgents, workflows, wake: host.wake })
+  const commandWakes = new CommandWakes({ runs: registry, runTurn: (req) => runner.runTurn(req) })
+  const commandsEnded = (id: string, ...[ends]: Parameters<CommandsEnded>): void => {
+    const waking = commandWakes.add(id, ends)
+    if (waking) state.appWork.track(id, waking)
+  }
+  const callbacks = new RunCallbackFactory(ports, config, seams, { registry, warmPark, compaction, idlePark, unsend, crossAgents, workflows, wake: host.wake, commandsEnded })
   for (const server of callbacks.appTools) ports.appTools?.serve(server)
   const spawner = new WarmPoolSpawner(
     ports,

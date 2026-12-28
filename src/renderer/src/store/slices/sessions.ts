@@ -15,6 +15,7 @@ import type { ComposerDoc, HeldFile, State, ThreadItem, View } from '../types'
 import type { StoreApi } from 'zustand'
 import type { HistoryGap } from '../thread-reconcile'
 import { forgetSessions } from '../forget-sessions'
+import { draftsOf } from '../saved-drafts'
 import { nestedUnder } from '../nesting'
 import { trace } from '../../components/lib/trace'
 import type { Slice, StoreSet } from './kit'
@@ -181,6 +182,7 @@ export const createSessionsSlice: Slice<SessionsSlice> = (set, get, store) => ({
     await api.archiveSession(id)
     const archivedAt = Date.now()
     forgetSessions(set, get, ids, (s) => ({
+      ...draftsOf(s),
       archivedSessions: [...s.archivedSessions.filter((x) => !ids.has(x.id)), ...family.map((x) => ({ ...x, archived: true, archivedAt, pinRank: undefined }))]
     }))
   },
@@ -208,11 +210,11 @@ export const createSessionsSlice: Slice<SessionsSlice> = (set, get, store) => ({
 
   openNew() {
     log('openNew')
-    set({ view: 'new', activeId: null, agentStack: [], magnify: null, focusedPeerId: null, changesScope: null, newPlace: null })
+    set({ view: 'new', activeId: null, agentStack: [], magnify: null, changesScope: null, newPlace: null })
   },
 
   openHistory() {
-    set({ view: 'history', activeId: null, agentStack: [], magnify: null, focusedPeerId: null, changesScope: null })
+    set({ view: 'history', activeId: null, agentStack: [], magnify: null, changesScope: null })
   },
 
   async openFromHistory(id) {

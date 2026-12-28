@@ -103,6 +103,7 @@ export interface Session {
   pinRank?: number | undefined
   lastModelWindow?: number
   lastContextTokens?: number
+  lastContextAt?: number
   lastAutoCompactAt?: number
   lastBurn?: LastBurn | undefined
   lastWarm?: WarmDescriptor
@@ -114,6 +115,7 @@ export interface Session {
   worktree?: SessionWorktree
   enteredWorktree?: EnteredWorktree
   forkedFolder?: string
+  movedFolder?: string
   remoteSync?: RemoteSyncLink
   carried?: CarriedFrom
   importedFrom?: SessionId | undefined

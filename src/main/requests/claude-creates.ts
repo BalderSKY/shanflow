@@ -2,7 +2,7 @@
 import { readdirSync } from 'fs'
 import { join } from 'path'
 import type { FrameContentBlock } from '../history/transcript-frame'
-import { streamTranscriptFrames } from '../transcript/stream'
+import { streamTranscriptFrames, yieldToEventLoop } from '../transcript/stream'
 import { createsRequest, isConnectorCreate, requestLinks, type Made } from './created-links'
 
 const CREATE_WORDS = ['merge_request', 'pull', ' pr', ' mr']
@@ -51,6 +51,9 @@ function subAgentFiles(transcript: string): string[] {
 
 export async function claudeCreates(transcript: string): Promise<Made[]> {
   const made: Made[] = []
-  for (const file of [transcript, ...subAgentFiles(transcript)]) made.push(...(await createsIn(file)))
+  for (const file of [transcript, ...subAgentFiles(transcript)]) {
+    made.push(...(await createsIn(file)))
+    await yieldToEventLoop()
+  }
   return made
 }

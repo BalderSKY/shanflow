@@ -33,12 +33,15 @@ import { uniquifyName } from '@shared/uniquify'
 import { isComposing } from '../lib/keyboard'
 import { useEscape } from '../lib/overlay/escape'
 import { chordLabel } from '../lib/chords'
-import { pillEngine } from './engine-models'
+import { pillEngine, pillMode } from './engine-models'
 import { runStartFix, startFixKind } from '../newsession/StartFix'
 import { startInFlight } from '../../store/slices/session-lifecycle'
+import { draftChanged, flushDraft } from '../../store/saved-drafts'
 import { REPLY_PLACEHOLDER } from '../engines/engine-copy'
 import type { PillMenu } from './pill-menu'
 import { type RichInputHandle } from './RichInput'
+import { fileTagPath } from './file-tag'
+import { openFileFromEvent } from '../lib/openFile'
 import { trace } from '../lib/trace'
 import { useT } from '../../i18n'
 import { forgetNewWarm, warmNewThread, warmThread } from './warm-thread'
@@ -49,8 +52,7 @@ const PASTE_FOLD_LINES = 24
 
 const RESTORED_TINT_MS = 1200
 
-let chipSeq = 0
-const nextChipId = (species: 'q' | 'p' | 'm'): string => `${species}${(chipSeq++).toString(36)}`
+const nextChipId = (species: 'q' | 'p' | 'm'): string => species + crypto.randomUUID()
 
 type SendIntent = 'steer' | 'queue' | 'fresh'
 
@@ -64,7 +66,7 @@ interface SendPayload {
 
 export interface NewSessionCtx {
   projectId: string
-  isolation?: IsolationSetup | null
+  isolation?: IsolationSetup | null | undefined
   engine?: AgentEngine | undefined
 }
 
@@ -103,11 +105,11 @@ export function useComposer(newSession?: NewSessionCtx) {
   const pendingRestore = useStore((s) => s.pendingRestore)
   const clearPendingRestore = useStore((s) => s.clearPendingRestore)
   const status = useStore((s) => (activeId ? sessionStatus(s, activeId) : undefined))
-  const mode = useStore((s) => s.effectiveOptions(s.activeId).permissionMode)
+  const mode = useStore(pillMode)
   const localRunning = useStore((s) => turnRunning(s, activeId))
   const engine = useStore(pillEngine)
 
-  const { menu, hi, setHi, updateMenu, selectItem, closeMenu, matchSessions, refreshing } = useTriggerMenu(rich, newProjectId, engine)
+  const { menu, hi, setHi, updateMenu, selectItem, closeMenu, matchSessions, refreshing } = useTriggerMenu(rich, newProjectId, engine, newSession?.isolation)
   const segsRef = useRef<DocSeg[]>([])
   const sync = (): string => {
     textRef.current = rich.current?.getValue().text ?? ''
@@ -148,6 +150,12 @@ export function useComposer(newSession?: NewSessionCtx) {
     blocksLive.current = next
     setBlocks(next)
   }
+  const boxDoc = (): ComposerDoc => ({
+    segs: segsRef.current,
+    blocks: blocksLive.current,
+    images: attachLive.current.map((a) => ({ mediaType: a.mediaType, data: a.data })),
+    files: fileLive.current
+  })
   const history = usePromptHistory({
     stash: () => ({ segs: rich.current?.snapshot() ?? [], blocks: blocksLive.current }),
     unstash: (d) => {
@@ -174,18 +182,22 @@ export function useComposer(newSession?: NewSessionCtx) {
     if (parked) s.restoreDoc(draftKey, parked)
     return () => {
       landing.current = null
+      flushDraft()
       if (draftKey) {
+        const doc = boxDoc()
         setDraft(draftKey, textRef.current)
-        useStore.getState().setDocDraft(draftKey, textRef.current, segsRef.current)
-        setImageDraft(
-          draftKey,
-          attachLive.current.map((a) => ({ mediaType: a.mediaType, data: a.data }))
-        )
-        setFileDraft(draftKey, fileLive.current)
-        setBlockDraft(draftKey, blocksLive.current)
+        useStore.getState().setDocDraft(draftKey, textRef.current, doc.segs)
+        setImageDraft(draftKey, doc.images)
+        setFileDraft(draftKey, doc.files)
+        setBlockDraft(draftKey, doc.blocks)
       }
     }
   }, [draftKey, setDraft, setImageDraft, setFileDraft])
+
+  const saveSoon = (): void => {
+    if (draftKey && !useStore.getState().pendingRestore) draftChanged(draftKey, boxDoc)
+  }
+  useEffect(saveSoon, [text, attachments, files, blocks])
 
   useEffect(() => {
     if (pendingQuote == null) return
@@ -379,6 +391,7 @@ export function useComposer(newSession?: NewSessionCtx) {
     }
     applyBlocks([])
     clearAttachments()
+    saveSoon()
   }
 
   const row = (): Row => ({ blocks: blocksLive.current, images: attachLive.current, files: fileLive.current })
@@ -560,6 +573,7 @@ export function useComposer(newSession?: NewSessionCtx) {
       unfold: unfoldRef,
       close: () => setPeekId(null)
     },
+    peeking: !!(peekBlock() ?? termPeek),
     termPeek: {
       tag: termPeek,
       open: (tag: TerminalTag) => {
@@ -568,6 +582,7 @@ export function useComposer(newSession?: NewSessionCtx) {
       },
       close: () => setTermPeek(null)
     },
+    openFileTag: (tag: HTMLElement, e: { metaKey: boolean; ctrlKey: boolean }): void => openFileFromEvent(e, fileTagPath(tag, newSession)),
     handleInput,
     sync,
     onCaretClick: history.settle,

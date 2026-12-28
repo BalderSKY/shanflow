@@ -25,7 +25,10 @@ async function readRules(file: string): Promise<Rules> {
 }
 
 export class SettingsBashRules implements BashRules {
-  public constructor(private readonly userDir: string) {}
+  public constructor(
+    private readonly userDir: string,
+    private readonly ownLocalAllow: (projectPath: string) => Promise<string[]>
+  ) {}
 
   public async forProject(projectPath: string): Promise<Rules> {
     const files = [
@@ -33,7 +36,8 @@ export class SettingsBashRules implements BashRules {
       join(projectPath, '.claude', 'settings.json'),
       join(projectPath, '.claude', 'settings.local.json')
     ]
-    const all = await Promise.all(files.map(readRules))
-    return { allow: all.flatMap((r) => r.allow), deny: all.flatMap((r) => r.deny), ask: all.flatMap((r) => r.ask) }
+    const [[user, ...project], local] = await Promise.all([Promise.all(files.map(readRules)), this.ownLocalAllow(projectPath)])
+    const all = [user!, ...project]
+    return { allow: [...user!.allow, ...bashRulesOf(local)], deny: all.flatMap((r) => r.deny), ask: all.flatMap((r) => r.ask) }
   }
 }

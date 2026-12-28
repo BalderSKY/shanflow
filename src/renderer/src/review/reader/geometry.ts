@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { Row } from './rows'
+import type { Change } from './model'
 
 export type Tops = Float64Array & { ends?: Float64Array }
 
@@ -49,19 +50,25 @@ export function visibleRange(top: Tops, scrollTop: number, height: number, overs
 export interface Place {
   newLine: number
   underTop: number
+  text: string
+  changes: Change[]
+  before?: Place
 }
 
 const numbered = (r: Row): number => (r.k === 'line' ? (r.n ?? -r.o!) : 0)
 
-export function placeAt(rows: Row[], top: Tops, y: number): Place | null {
+export function placeAt(rows: Row[], top: Tops, y: number, changes: Change[]): Place | null {
   let i = rows.findIndex((r, k) => top[k]! >= y && numbered(r) > 0)
   if (i < 0) i = rows.findLastIndex((r) => numbered(r) > 0)
   if (i < 0) i = rows.findIndex((r, k) => top[k]! >= y && numbered(r) < 0)
-  return i < 0 ? null : { newLine: numbered(rows[i]!), underTop: top[i]! - y }
+  const row = rows[i] as Extract<Row, { k: 'line' }> | undefined
+  return row ? { newLine: numbered(row), underTop: top[i]! - y, text: row.text, changes } : null
 }
 
 export function placeY(rows: Row[], top: Tops, place: Place): number | null {
-  const i = rows.findIndex((r) => numbered(r) === place.newLine)
+  let i = rows.findIndex((r) => numbered(r) === place.newLine)
+  if (i < 0) i = rows.findIndex((r) => numbered(r) > place.newLine)
+  if (i < 0) i = rows.findLastIndex((r) => numbered(r) > 0)
   return i < 0 ? null : top[i]! - place.underTop
 }
 

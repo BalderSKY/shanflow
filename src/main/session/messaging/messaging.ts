@@ -104,6 +104,7 @@ export class MessagingBroker {
         type: 'message.confirm',
         sessionId,
         requestId,
+        targetId,
         targetTitle,
         projectId,
         projectName,

@@ -43,6 +43,7 @@ export const createRailSlice: Slice<RailSlice> = (set, get) => ({
     if (open) {
       set({ railKept: false })
       if (open === 'asides') s.toggleAsides()
+      else if (open === 'messages') s.closeMessages()
       else s.dismissTool(open)
     } else if (railAway(s)) set({ railKept: !s.railKept })
   },

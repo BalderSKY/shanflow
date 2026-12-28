@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useMemo } from 'react'
 import { create } from 'zustand'
+import { isWrapUp } from '@shared/tool-kind'
 import type { ThreadItem } from './types'
 
 export const MIN_LIVE_MS = 1200
@@ -43,7 +44,7 @@ export function useHeldItems(sid: string, items: ThreadItem[]): ThreadItem[] {
   return useMemo(() => {
     if (!ids?.size) return items
     return items.map((it) =>
-      it.role === 'action' && ids.has(it.id) ? { ...it, card: { ...it.card, status: 'running' as const } } : it
+      it.role === 'action' && ids.has(it.id) && !isWrapUp(it.card.tool) ? { ...it, card: { ...it.card, status: 'running' as const } } : it
     )
   }, [items, ids])
 }

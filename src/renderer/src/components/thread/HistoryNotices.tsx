@@ -4,6 +4,8 @@ import { useStore } from '../../store'
 import type { HistoryGap } from '../../store/thread-reconcile'
 import { trace } from '../lib/trace'
 import { getT, useT } from '../../i18n'
+import { GoneConversation } from './GoneConversation'
+import { useSessionEngine } from './thread-engine'
 
 const log = trace('thread')
 
@@ -15,8 +17,11 @@ const gapSize = (gap: HistoryGap): string =>
 export function HistoryNotices({ sessionId }: { sessionId: string }) {
   const t = useT()
   const historyState = useStore((s) => s.historyState[sessionId])
+  const claude = useSessionEngine(sessionId) === 'claude'
+  const talking = useStore((s) => !!s.threads[sessionId]?.some((it) => it.role === 'user' || it.role === 'assistant'))
   const historyError = historyState === 'error'
   const historyGap = useStore((s) => s.historyGap[sessionId])
+  const loadedAll = useStore((s) => !!s.historyAll[sessionId])
   const [loadingGap, setLoadingGap] = useState(false)
 
   useEffect(() => {
@@ -48,7 +53,8 @@ export function HistoryNotices({ sessionId }: { sessionId: string }) {
           </button>
         </div>
       )}
-      {historyState === 'missing' && (
+      {(historyState === 'gone' || (historyState === 'missing' && claude)) && !talking && <GoneConversation claude={claude} />}
+      {historyState === 'missing' && !claude && (
         <div className="history-gap">
           <span>{t('thread.history.missing')}</span>
         </div>
@@ -56,9 +62,11 @@ export function HistoryNotices({ sessionId }: { sessionId: string }) {
       {historyGap && (
         <div className="history-gap">
           <span>{t('thread.history.gap', { size: gapSize(historyGap) })}</span>
-          <button onClick={() => void loadAll()} disabled={loadingGap}>
-            {t(loadingGap ? 'common.loading' : 'thread.history.loadAll')}
-          </button>
+          {(loadingGap || !loadedAll) && (
+            <button onClick={() => void loadAll()} disabled={loadingGap}>
+              {t(loadingGap ? 'common.loading' : 'thread.history.loadAll')}
+            </button>
+          )}
         </div>
       )}
     </>

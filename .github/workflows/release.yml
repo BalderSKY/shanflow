@@ -205,7 +205,8 @@ jobs:
         with:
           name: mac
           path: dist/
-          retention-days: 1
+          # A held release (release.sh hold) publishes these files later; approval also waits 30 days at most.
+          retention-days: 30
           if-no-files-found: error
       - name: Clean up the signing keychain, the notary key and any mounted image
         if: always()
@@ -289,7 +290,7 @@ jobs:
         with:
           name: win
           path: dist/
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
 
   publish:

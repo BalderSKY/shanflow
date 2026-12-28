@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import type { BoardItem } from '@shared/protocol'
 import { prefersReducedMotion } from '../lib/reducedMotion'
 
 const GLIDE_MS = 200
@@ -24,16 +25,18 @@ function glide(el: HTMLElement, from: Seen, to: Seen): void {
   setTimeout(() => flash(el), dx || dy ? GLIDE_MS : 0)
 }
 
-export function useCardMotion(rootRef: RefObject<HTMLElement | null>, items: unknown): void {
+export function useCardMotion(rootRef: RefObject<HTMLElement | null>, items: readonly BoardItem[]): void {
   const seen = useRef(new Map<string, Seen>())
+  const newest = useRef(0)
   useLayoutEffect(() => {
     const root = rootRef.current
-    if (!root || !items) return
+    if (!root) return
     const box = root.getBoundingClientRect()
     const moves = seen.current.size > 0 && !prefersReducedMotion()
-    const latest = Math.max(0, ...[...seen.current.values()].map((v) => Number(v.at)))
+    const latest = newest.current
+    newest.current = items.reduce((at, item) => Math.max(at, item.updatedAt), 0)
     const next = new Map<string, Seen>()
-    for (const el of root.querySelectorAll<HTMLElement>('.bd-card[data-n]')) {
+    for (const el of root.querySelectorAll<HTMLElement>('.bd-entry[data-n]')) {
       const r = el.getBoundingClientRect()
       const now: Seen = { x: r.left - box.left + root.scrollLeft, y: r.top - box.top + root.scrollTop, at: el.dataset['at'] ?? '' }
       const was = seen.current.get(el.dataset['n']!)

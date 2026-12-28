@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { DiffLine, InlineDoc } from '@shared/protocol'
 
-export type PanelFacet = 'details' | 'changes' | 'tasks' | 'terminal' | 'files' | 'browser' | 'asides' | 'board'
+export type PanelFacet = 'details' | 'changes' | 'tasks' | 'terminal' | 'files' | 'browser' | 'asides' | 'board' | 'sessionMap' | 'messages'
 
 export interface GlanceTarget {
   path: string
@@ -28,6 +28,7 @@ export interface FilesFile {
   path: string
   line?: number | undefined
   compare?: string | undefined
+  rendered?: boolean | undefined
 }
 
 export type ReviewOpenIntent = 'commit' | 'pr' | { file: string; change?: number }

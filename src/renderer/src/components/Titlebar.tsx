@@ -16,7 +16,6 @@ import { ShanFlowMobileMark } from './titlebar/ShanFlowMobileMark'
 import { RepeatChip, RunChip } from './titlebar/ScheduleChip'
 import { UpdateLink } from './titlebar/UpdateLink'
 import { SessionTitle } from './titlebar/SessionTitle'
-import { TitlebarMessages } from './titlebar/TitlebarMessages'
 import { WorkspaceSwitch } from './titlebar/WorkspaceSwitch'
 import { keyTip } from './lib/chords'
 import type { MessageKey } from '@shared/i18n'
@@ -106,7 +105,6 @@ export function Titlebar() {
         <UpdateLink />
         {showTools && <ContextMeter />}
         {view !== 'firstrun' && <AttentionRoster />}
-        <TitlebarMessages />
         {view !== 'firstrun' && (
           <button
             className="tb-btn cmd-btn"

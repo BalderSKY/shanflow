@@ -73,6 +73,7 @@ export interface ChildReportRow {
   report?: number | undefined
   sent?: ChildSend | undefined
   worktree?: ChildWorktree | undefined
+  running?: string[] | undefined
 }
 
 export interface ChildWorktree extends Omit<WorktreeFacts, 'branchOnlyCommits'> {

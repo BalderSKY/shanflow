@@ -5,6 +5,7 @@ import type { WarmParkManager } from './warm/warm-park'
 
 export interface RunStatusReader {
   isRunning(sessionId: string): boolean
+  isMidTurn(sessionId: string): boolean
   isStopped(sessionId: string): boolean
   liveRun(sessionId: string): AgentRun | undefined
   parkedRun(sessionId: string): AgentRun | undefined

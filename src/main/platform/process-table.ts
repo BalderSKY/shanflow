@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { programPath } from './program-path'
 
 export interface ProcessRow {
   pid: number
@@ -20,6 +21,7 @@ const PS_ROW = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+\d{1,2}:\
 const CIM_SCRIPT =
   "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Where-Object CreationDate | ForEach-Object { \"$($_.ProcessId)`t$($_.ParentProcessId)`t$($_.CreationDate.ToUniversalTime().ToString('o'))`t$($_.CommandLine -replace '\\s+', ' ')\" }"
 const MAX_BUFFER = 16 * 1024 * 1024
+const WINDOWS_TIMEOUT_MS = 30_000
 
 const execFileAsync = promisify(execFile)
 
@@ -34,8 +36,9 @@ async function listProcesses(): Promise<ProcessRow[]> {
 }
 
 async function listWindows(): Promise<ProcessRow[]> {
-  const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', CIM_SCRIPT], {
+  const { stdout } = await execFileAsync(programPath('powershell'), ['-NoProfile', '-NonInteractive', '-Command', CIM_SCRIPT], {
     windowsHide: true,
+    timeout: WINDOWS_TIMEOUT_MS,
     maxBuffer: MAX_BUFFER
   })
   return parseWindowsRows(stdout)

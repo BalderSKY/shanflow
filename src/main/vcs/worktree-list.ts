@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { existsSync } from 'fs'
+import { statSync } from 'fs'
 import { readdir, readFile } from 'fs/promises'
 import { dirname, join, resolve } from 'path'
 import { pathKey, samePath } from '../platform/path-key'
@@ -16,10 +16,12 @@ export interface GitWorktree {
   locked?: Lock
 }
 
-const entryOf = (w: Partial<GitWorktree>): GitWorktree => ({
+const isLinked = (path: string): boolean => !!statSync(join(path, '.git'), { throwIfNoEntry: false })?.isFile()
+
+const entryOf = (w: Partial<GitWorktree>, main: boolean): GitWorktree => ({
   path: w.path ?? '',
   branch: w.branch ?? null,
-  ...((w.prunable || !existsSync(w.path ?? '')) && { prunable: true as const })
+  ...((w.prunable || !(main || isLinked(w.path ?? ''))) && { prunable: true as const })
 })
 
 function readField(current: Partial<GitWorktree>, line: string): void {
@@ -46,11 +48,11 @@ export async function listWorktrees(projectPath: string): Promise<GitWorktree[]>
   for (const line of out.split('\n')) {
     if (line.startsWith('worktree ')) current = { path: line.slice('worktree '.length).trim() }
     else if (line === '' && current.path) {
-      entries.push(entryOf(current))
+      entries.push(entryOf(current, !entries.length))
       current = {}
     } else readField(current, line)
   }
-  if (current.path) entries.push(entryOf(current))
+  if (current.path) entries.push(entryOf(current, !entries.length))
   const locks = await locksOf(projectPath)
   return entries.map((w) => {
     const locked = locks.get(pathKey(w.path))

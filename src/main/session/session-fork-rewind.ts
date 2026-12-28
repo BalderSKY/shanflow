@@ -7,12 +7,13 @@ import type {
   Session,
   SessionWorktree
 } from '@shared/protocol'
-import { asAgentSessionId, sessionRoot } from '@shared/protocol'
+import { NOTHING_TO_FORK, asAgentSessionId, sessionRoot } from '@shared/protocol'
 import { ENGINE_NAME, capsOf, isClaudeSession, sessionEngine } from '@shared/engines'
 import type { CarrySource, ForkFate, Ports, RewindFate } from '../ports'
 import type { RewindPlan } from '../history/history'
 import { logger } from '../platform/logger'
 import { requireSession } from './session-lookup'
+import { nothingToFork } from './gone-conversation'
 import { CrossEngineFork, type CrossEngineForkHost } from './cross-engine-fork'
 import { forkOnto, type ForkTo } from './fork-onto'
 import { ForkRefused, forkErrorCode, type ForkProgress } from './fork-failure'
@@ -64,6 +65,7 @@ export class SessionForkRewind {
     const sessionId = source.id
     const { anchor, target, into } = to
     if (anchor === undefined && this.host.engine.isRunning(sessionId)) throw new ForkRefused(`Cannot fork a running session: ${sessionId}`, 'running')
+    if (await nothingToFork(this.ports, source)) throw new ForkRefused(NOTHING_TO_FORK, 'gone')
     const own = sessionEngine(source)
     if (target !== own) {
       const crossed = await this.crossEngine.fork(source, to, progress)

@@ -42,7 +42,7 @@ export function CommitScope({
           marks={marks}
         />
       ) : (
-        <div className="flist">{diff && <div className="empty">{t('review.history.noFiles')}</div>}</div>
+        <div className="flist">{diff && <div className="empty">{t(diff.unreadable ? 'review.empty.unreadable' : 'review.history.noFiles')}</div>}</div>
       )}
     </>
   )

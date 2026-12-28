@@ -15,9 +15,10 @@ import { lastUserPrompt, returnToComposer } from '../../store/composer-return'
 import { Brain, Chat, ChevronRight, Plug, Refresh, Spark, Stop, TerminalGlyph, Warn } from '../icons'
 import { trace } from '../lib/trace'
 import { Dot, FactGap, Facts } from '../lib/FactDot'
-import { useThreadSession } from './thread-engine'
+import { useThreadEngine, useThreadSession } from './thread-engine'
 import { DcRecord } from './gates/DecisionCard'
 import type { MessageKey } from '@shared/i18n'
+import { modeWord } from '@shared/session-words'
 import { useT } from '../../i18n'
 import { richT } from '../../i18n/rich'
 
@@ -47,6 +48,8 @@ export const SysNote = memo(function SysNote({ item }: { item: NoteItem }) {
       return <CommandOutputRow content={note.content} />
     case 'model-fallback':
       return <ModelFallbackRow note={note} />
+    case 'project-settings-off':
+      return <ProjectSettingsOffRow />
     case 'model-refusal':
       return <ModelRefusalRow />
     case 'notification':
@@ -221,6 +224,11 @@ function CommandOutputRow({ content }: { content: string }) {
   )
 }
 
+function ProjectSettingsOffRow() {
+  const t = useT()
+  return <ProseRow className="info tf-stays" icon={<Chat />} title={t('thread.note.level.notice')} text={t('thread.note.projectSettingsOff')} />
+}
+
 function ModelFallbackRow({ note }: { note: WithId<ModelFallbackNote> }) {
   const t = useT()
   return (
@@ -239,19 +247,13 @@ function NotificationRow({ note }: { note: WithId<NotificationNote> }) {
   return <ProseRow className="notice" icon={<Chat />} title={t('thread.note.level.notice')} text={note.text} />
 }
 
-const MODE_NAME: Record<PermissionMode, MessageKey> = {
-  default: 'composer.mode.default.short',
-  acceptEdits: 'composer.mode.acceptEdits.short',
-  plan: 'composer.mode.plan.short',
-  auto: 'composer.mode.auto.short',
-  bypass: 'composer.mode.bypass.short'
-}
-
 function ModeRow({ note }: { note: ModeNote }) {
   const t = useT()
-  if (note.phone) return <DcRecord kind="shield">{richT(t, 'thread.note.modeSetOn', { mode: <b>{t(MODE_NAME[note.mode])}</b> }, { phone: note.phone })}</DcRecord>
+  const engine = useThreadEngine()
+  const name = (mode: PermissionMode): string => modeWord(t, mode, engine)
+  if (note.phone) return <DcRecord kind="shield">{richT(t, 'thread.note.modeSetOn', { mode: <b>{name(note.mode)}</b> }, { phone: note.phone })}</DcRecord>
   const key = note.refused ? 'thread.note.modeKept' : 'thread.note.modeChanged'
-  return <DcRecord kind="shield">{richT(t, key, { mode: <b>{t(MODE_NAME[note.mode])}</b> }, { asked: t(MODE_NAME[note.asked]) })}</DcRecord>
+  return <DcRecord kind="shield">{richT(t, key, { mode: <b>{name(note.mode)}</b> }, { asked: name(note.asked) })}</DcRecord>
 }
 
 function ModelRefusalRow() {

@@ -45,14 +45,19 @@ export class LiveTaskLedger {
     })
   }
 
-  public backgroundTasks(): { sessionId: string }[] {
+  public backgroundTasks(): TaskStarted[] {
     return [...this.starts].filter(([id]) => this.marks.get(id)?.isBackgrounded).map(([, start]) => start)
   }
 
-  private mark(id: string, { isBackgrounded, movedBySteer }: TaskPatch): void {
+  public commands(sessionId: string): string[] {
+    return this.backgroundTasks()
+      .filter((t) => t.sessionId === sessionId && t.taskType === 'local_bash')
+      .map((t) => t.command ?? t.description)
+  }
+
+  private mark(id: string, { isBackgrounded }: TaskPatch): void {
     if (isBackgrounded === false) this.marks.delete(id)
-    else if (isBackgrounded || movedBySteer)
-      this.marks.set(id, { ...this.marks.get(id), ...(isBackgrounded && { isBackgrounded }), ...(movedBySteer && { movedBySteer }) })
+    else if (isBackgrounded) this.marks.set(id, { isBackgrounded })
   }
 
   private dropUnstarted(sessionId: string): void {

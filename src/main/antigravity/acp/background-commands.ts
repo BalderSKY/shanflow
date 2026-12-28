@@ -5,6 +5,7 @@ import type { ProcessTree } from './process-tree'
 import { killPid, sleep, STOP_TIMINGS, type KillPid } from './stop'
 
 const POLL_MS = 2_000
+const WINDOWS_POLL_MS = 10_000
 
 export interface BackgroundCommand {
   taskId: string
@@ -25,7 +26,8 @@ export interface BackgroundCommandsDeps {
 
 export class AgyBackgroundCommands {
   private readonly rows = new Map<string, BackgroundCommand>()
-  private timer: ReturnType<typeof setInterval> | undefined
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private polling = false
   public constructor(private readonly d: BackgroundCommandsDeps) {}
 
   public get size(): number {
@@ -38,8 +40,7 @@ export class AgyBackgroundCommands {
     const { sessionId, taskId, description, command, startedAt } = c
     c.emit({ type: 'task.started', sessionId, taskId, toolUseId: taskId, description, command, taskType: 'local_bash', startedAt })
     c.emit({ type: 'task.updated', sessionId, taskId, patch: { isBackgrounded: true } })
-    this.timer ??= setInterval(() => void this.poll(), this.d.pollMs ?? POLL_MS)
-    this.timer.unref?.()
+    this.pollLater()
   }
 
   public finish(taskId: string, status: TaskEndStatus, summary = ''): void {
@@ -68,19 +69,27 @@ export class AgyBackgroundCommands {
     for (const pid of pids) kill(pid, 'SIGKILL')
   }
 
+  private pollLater(): void {
+    if (this.timer || this.polling || !this.rows.size) return
+    this.timer = setTimeout(() => void this.poll(), this.d.pollMs ?? (process.platform === 'win32' ? WINDOWS_POLL_MS : POLL_MS))
+    this.timer.unref?.()
+  }
+
   private async poll(): Promise<void> {
-    const rows = await this.d.tree.descendants().catch(() => undefined)
-    if (!rows) return
-    for (const row of [...this.rows.values()]) {
-      if (!matching(rows, row.command).length) this.end(row, 'completed')
-    }
+    this.timer = undefined
+    this.polling = true
+    const asked = [...this.rows.values()]
+    const running = await this.d.tree.descendants().catch(() => undefined)
+    this.polling = false
+    if (running) for (const row of asked) if (!matching(running, row.command).length) this.end(row, 'completed')
+    this.pollLater()
   }
 
   private end(row: BackgroundCommand, status: TaskEndStatus, summary = ''): void {
     if (!this.rows.delete(row.taskId)) return
     row.emit({ type: 'task.notification', sessionId: row.sessionId, taskId: row.taskId, toolUseId: row.taskId, status, summary, outputFile: '' })
     if (this.rows.size) return
-    clearInterval(this.timer)
+    clearTimeout(this.timer)
     this.timer = undefined
     this.d.onDrained?.()
   }

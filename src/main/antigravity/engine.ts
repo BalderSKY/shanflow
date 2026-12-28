@@ -34,13 +34,16 @@ import { AcpRecordStore } from './acp/record'
 import { AgyImports } from './acp/agy-imports'
 import { AgyOwnSessions } from './acp/own-sessions'
 import { agyAccountEmail, agyDataDir, agyGlobalSkills, agyMarketplaces, agyMcpConfigStamp } from './local/agy-data'
+import { agyOwnKey, type AgyOwnKey } from './local/own-key'
+import { runsOwnCommands, unlessOwnCommands } from './local/project-files'
+import { runsCommandsUnasked } from './local/settings'
 import { AgySummaries } from './local/summaries'
 import { AgySubAgents } from './local/sub-agents'
 import { AgyWorkflowAgents } from './local/workflow-agents'
 import { AcpRemote } from './acp/remote'
 import { AcpRun, type AcpRunDeps } from './acp/run'
 import { openRequestOf } from './acp/run-open'
-import { AcpSessions } from './acp/sessions'
+import { AcpSessions, type OpenRequest } from './acp/sessions'
 import { typeSignOut } from './acp/sign-out'
 import { typeMcp } from './acp/mcp-sign-in'
 import { AgyMcpWait } from './acp/mcp-wait'
@@ -63,6 +66,7 @@ export class AntigravityEngine implements ExternalEnginePort, CrossAgentRunner {
   public readonly mcpConfig: AgyMcpConfig
   public readonly limitFeed: AgyUsage
   public readonly sessionRemote: AcpRemote
+  public readonly runsOwnCommands = runsOwnCommands
   private readonly signIn: AcpAuth
   private readonly appTools: AgyAppTools
   private readonly ledgers: PromptLedgers
@@ -93,7 +97,8 @@ export class AntigravityEngine implements ExternalEnginePort, CrossAgentRunner {
     this.ledgers = new PromptLedgers(saveDir())
     const home = deps.env.HOME ?? homedir()
     const dataDir = (): string => agyDataDir(home, deps.env, this.devOverrides)
-    this.plugins = new AgyPlugins({ spawn: (argv, cwd) => this.spawn(argv, acpEnv(deps.env), cwd), marketplaces: () => agyMarketplaces(dataDir()) })
+    const ownKey = (): AgyOwnKey => agyOwnKey(deps.env, dataDir())
+    this.plugins = new AgyPlugins({ spawn: (argv, cwd) => this.spawn(argv, acpEnv(deps.env), cwd), marketplaces: () => agyMarketplaces(dataDir()), emptyDir: this.probeDir })
     const globalSkills = async (): Promise<EngineSkill[]> => (await Promise.all([agyGlobalSkills(dataDir()), agentsSkills(home)])).flat()
     this.mcp = new AgyMcpRoster(dataDir)
     this.mcpConfig = new AgyMcpConfig(dataDir)
@@ -113,6 +118,7 @@ export class AntigravityEngine implements ExternalEnginePort, CrossAgentRunner {
       probeDir: this.probeDir,
       catalogFile: join(dir, 'acp-models.json'),
       email: () => agyAccountEmail(dataDir()),
+      ownKey,
       ...over.auth
     })
     const observe = (id: string, u: SessionUpdate): void => {
@@ -137,6 +143,7 @@ export class AntigravityEngine implements ExternalEnginePort, CrossAgentRunner {
       settings: (p) => ({ model: agyWireModel(p.model), defaultModel: agyDefaultPick(this.signIn.models()), thoughtLevel: agyThoughtLevel(p.thinking) }),
       windows: this.windows,
       signedOut: () => this.signIn.signedOut(),
+      userSettings: { needOwnKey: () => ownKey().required, runUnasked: () => runsCommandsUnasked(dataDir()) },
       live: (run, on) => void (on ? this.runs.add(run) : this.runs.delete(run)),
       side: (update, host) => this.palette.push(update, host),
       remoteReady: (sessionId) => this.sessionRemote.ready(sessionId),
@@ -144,7 +151,7 @@ export class AntigravityEngine implements ExternalEnginePort, CrossAgentRunner {
       subAgents,
       ...over.run
     }
-    this.sessionRemote = new AcpRemote({ sessions: this.sessions, profile, liveRun: (id) => [...this.runs].find((r) => r.params.sessionId === id), openRequest: (facts) => openRequestOf(this.runDeps, facts, facts.permissionMode), ...over.remote })
+    this.sessionRemote = new AcpRemote({ sessions: this.sessions, profile, liveRun: (id) => [...this.runs].find((r) => r.params.sessionId === id), openRequest: (facts) => openRequestOf(this.runDeps, facts), ...over.remote })
     const shared = { cache, record, ledgers: this.ledgers, records: this.records, saveDir }
     this.transcripts = new AcpTranscripts({ ...shared, answeredQuestions: deps.answeredQuestions, running: (cid) => this.running(cid), handoffs: () => this.handoffs, imports, subAgents })
     this.handoffs = new AcpHandoffs({ ...shared, history: async (id) => this.transcripts.items(id), imported: (cid) => imports.source(cid) })
@@ -166,14 +173,16 @@ export class AntigravityEngine implements ExternalEnginePort, CrossAgentRunner {
   }
 
   public startTurn(params: StartTurnParams): AgentRun {
+    this.plugins.sent(params.cwd)
     if (params.resume !== undefined) this.handoffs.turnStarting(agyConversationId(params.resume))
     return new AcpRun(this.runDeps, params)
   }
 
   public preWarm(facts: WarmFacts): void {
-    if (facts.resume === undefined) return this.sessions.warmNew(facts.sessionId, () => openRequestOf(this.runDeps, facts, facts.permissionMode))
+    const request = (window = 0): Promise<OpenRequest> => unlessOwnCommands(workspacesOf(facts), () => openRequestOf(this.runDeps, facts, { window }))
+    if (facts.resume === undefined) return this.sessions.warmNew(facts.sessionId, request)
     const cid = agyConversationId(facts.resume)
-    this.sessions.warm(facts.sessionId, cid, () => openRequestOf(this.runDeps, facts, facts.permissionMode, { window: this.records.latestUsage(cid)?.contextWindow ?? 0 }))
+    this.sessions.warm(facts.sessionId, cid, () => request(this.records.latestUsage(cid)?.contextWindow))
   }
 
   public auth(recheck?: EngineRecheck): Promise<EngineAuth> {

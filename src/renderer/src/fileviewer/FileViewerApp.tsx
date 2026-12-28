@@ -85,7 +85,7 @@ export function FileViewerApp(): React.JSX.Element {
                 path: req.path,
                 line: req.line,
                 raw: false,
-                preview: false,
+                preview: !req.inline && req.line === undefined,
                 inline: !!req.inline,
                 content: seeded
               }
@@ -315,7 +315,7 @@ export function FileViewerApp(): React.JSX.Element {
                   preview={active.preview}
                   scrollRef={bodyRef}
                   find={find.text}
-                  canWebview
+                  onBrowse={(path) => void window.api.toMainWindow({ kind: 'browse-file', path })}
                   noVirtual={zoom !== 1}
                   image={image}
                   imageTools

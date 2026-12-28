@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { HistoryItem, SettledCard, TimelineGloss } from '@shared/protocol'
 import type { ThreadItem } from '../store/thread-types'
+import { forgetAbove } from './new-conversation'
 
 export type HistoryIdSource = (item: HistoryItem, index: number) => string
 
@@ -16,13 +17,15 @@ const userItem = (h: Extract<HistoryItem, { kind: 'user' }>, id: string): Thread
   images: h.images,
   attachedFiles: h.attachedFiles,
   ...(h.pastedSizes ? { pastedSizes: h.pastedSizes } : {}),
+  ...(h.pastedPaths ? { pastedPaths: h.pastedPaths } : {}),
   ...(h.terminalOutput ? { terminalOutput: h.terminalOutput } : {}),
   ...(h.pageNotes ? { pageNotes: h.pageNotes } : {}),
   at: h.at,
   checkpointUuid: h.checkpointUuid,
   ...(h.nest ? { nest: h.nest } : {}),
   ...(h.board ? { board: h.board } : {}),
-  ...(h.answer ? { answer: h.answer } : {})
+  ...(h.answer ? { answer: h.answer } : {}),
+  ...(h.commandsUnasked ? { commandsUnasked: h.commandsUnasked } : {})
 })
 
 function questionItem(h: Extract<HistoryItem, { kind: 'question' }>): ThreadItem {
@@ -57,7 +60,7 @@ const assistantItem = (h: Extract<HistoryItem, { kind: 'assistant' }>, id: strin
 
 export function historyToThreadItems(history: HistoryItem[], idOf: HistoryIdSource): ThreadItem[] {
   let pending: PromptAnchor | null = null
-  return history.map((h, i): ThreadItem => {
+  const items = history.map((h, i): ThreadItem => {
     const id = h.id ?? idOf(h, i)
     switch (h.kind) {
       case 'user':
@@ -93,4 +96,5 @@ export function historyToThreadItems(history: HistoryItem[], idOf: HistoryIdSour
         return settledCardItem(h, id)
     }
   })
+  return forgetAbove(items)
 }

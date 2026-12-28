@@ -98,7 +98,7 @@ function ProfileItem({ profile, shown }: { profile: BrowserProfile; shown: Shown
       inline={inline}
       {...under}
       state={asking ? undefined : t(profile.connected ? 'settings.browser.ext.connected' : 'settings.browser.ext.notConnected')}
-      menu={profile.needsUpdate || asking ? undefined : menu}
+      menu={(profile.needsUpdate && profile.connected) || asking ? undefined : menu}
     >
       {asking && (
         <Button

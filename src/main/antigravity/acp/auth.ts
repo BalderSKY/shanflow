@@ -6,6 +6,7 @@ import { logger } from '../../platform/logger'
 import type { ProcessTable } from '../../platform/process-table'
 import { modelsOf, readModels, writeModels, type AcpModel } from './models'
 import type { AgyLocation } from './locate'
+import type { AgyOwnKey } from '../local/own-key'
 import { acpEnv, AcpProcess, AGY_ACP_ARGV, type LadderTimings, type SpawnAgy } from './process'
 import { ACP_LOCAL, AcpRpcError, isAuthRequired } from './wire/rpc-error'
 import { tierOf } from './session-open'
@@ -25,6 +26,7 @@ export interface AcpAuthDeps {
   probeDir: string
   catalogFile: string
   email?: (() => string | undefined) | undefined
+  ownKey?: (() => AgyOwnKey) | undefined
   update?: (() => Promise<AgyUpdateOutcome>) | undefined
   keepCurrent?: (() => void) | undefined
   ladder?: LadderTimings | undefined
@@ -86,7 +88,7 @@ export class AcpAuth {
   public signedOut(): void {
     this.signOuts++
     this.probedAt = this.now()
-    this.publish({ ...(this.snapshot ?? this.located()), state: 'signed-out', plan: undefined, email: undefined })
+    this.publish({ ...(this.snapshot ?? this.located()), state: 'signed-out', plan: undefined, email: undefined, ...this.ownKeySetUp() })
   }
 
   public planSeen(plan: string): void {
@@ -117,7 +119,12 @@ export class AcpAuth {
       this.catalog = probed.models ?? []
       writeModels(this.deps.catalogFile, this.catalog)
     }
+    if (probed.state === 'cant-start' && this.deps.ownKey?.().required) probed = { state: 'signed-out' }
     return this.publish(this.authOf(located, probed))
+  }
+
+  private ownKeySetUp(): Pick<EngineAuth, 'ownKeySetUp'> {
+    return this.deps.ownKey?.().setUp ? { ownKeySetUp: true } : {}
   }
 
   private located(): EngineAuth {
@@ -179,7 +186,8 @@ export class AcpAuth {
       ...(binary ? { binary } : {}),
       ...(probed.plan ? { plan: probed.plan } : {}),
       ...(email ? { email } : {}),
-      ...(probed.detail ? { detail: probed.detail } : {})
+      ...(probed.detail ? { detail: probed.detail } : {}),
+      ...(probed.state === 'signed-out' ? this.ownKeySetUp() : {})
     }
   }
 

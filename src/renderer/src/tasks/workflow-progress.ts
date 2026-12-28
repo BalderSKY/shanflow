@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { SessionTask, SupportedModel, WfLogLine, WorkflowAgentProgress } from '@shared/protocol'
 import { modelEngine } from '@shared/engines'
-import { formatStopwatch, tokensShort } from '../components/lib/format'
+import { formatDuration, formatStopwatch, tokensShort } from '../components/lib/format'
 import { modelFactLabel, modelShortLabel } from '../components/lib/model-label'
 import { getT } from '../i18n'
 import { textRecord } from '../i18n/lazy'
@@ -165,7 +165,7 @@ export const STATUS_WORD: Readonly<Record<AgentRowStatus, string>> = textRecord(
 })
 
 function agentTime(a: WorkflowAgentProgress, at: number | undefined): string | undefined {
-  if (a.durationMs !== undefined) return formatStopwatch(a.durationMs)
+  if (a.durationMs !== undefined) return formatDuration(a.durationMs)
   if (a.startedAt !== undefined && at !== undefined) return formatStopwatch(at - a.startedAt)
   return undefined
 }

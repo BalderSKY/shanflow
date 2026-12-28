@@ -123,7 +123,7 @@ export const createSchedulesSlice: Slice<SchedulesSlice> = (set, get) => ({
       activeId: null,
       agentStack: [],
       magnify: null,
-      focusedPeerId: null,
+     
       changesScope: null
     })
   },

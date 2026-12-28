@@ -1,151 +1,120 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { memo } from 'react'
-import type { Board, BoardActor, BoardItem, BoardTopic } from '@shared/protocol'
-import { boardTopicOf } from '@shared/board/board-read'
-import { sessionEngine } from '@shared/engines'
-import { ENGINE_MARK } from '../icons'
-import { useT, type T } from '../../i18n'
+import type { Board, BoardItem } from '@shared/protocol'
+import { boardStageName, boardTopicOf } from '@shared/board/board-read'
+import { useT } from '../../i18n'
 import { cx } from '../controls/Button'
-import { relTime } from '../lib/rel-time'
-import { assertNever } from '../lib/assertNever'
-import { boardCardMark, boardCardNote, boardTypeTag, type BoardCardNote } from './board-cards'
+import { boardCardMark, boardCardWord, boardTypeTag, type BoardTypeTag } from './board-cards'
+import { useLive } from './board-host'
 import { BoardBugGlyph } from './BoardGlyphs'
 import { BoardStatusMark } from './marks/BoardStatusMark'
 import { BoardTopicMark } from './marks/BoardTopicMark'
-import { openBoardTopic } from './board-act'
-import { useBoard, useBoardHost, useBoardTopicDone, type BoardLive } from './board-host'
+import { boardStatusKey, useEntryWords } from './useEntryWords'
 
-export type Live = BoardLive
-
-export function useLive(holder: BoardActor | undefined): Live {
-  const host = useBoardHost()
-  return useBoard((s) => (holder?.kind === 'session' ? host.live(s, holder.sessionId) : 'idle'))
+export interface BoardEntryProps {
+  board: Board
+  item: BoardItem
+  dragging: boolean
+  line?: 'before' | 'after' | undefined
+  onDragStart: (e: React.DragEvent, item: BoardItem) => void
 }
 
-function Holder({ holder, live }: { holder: BoardActor; live: Live }) {
-  const t = useT()
-  const engine = useBoard((s) => {
-    if (holder.kind !== 'session') return null
-    const session = s.sessions.find((x) => x.id === holder.sessionId)
-    return session ? sessionEngine(session) : 'claude'
-  })
-  if (holder.kind === 'user' || !engine) return <span className="bd-who"><span className="nm">{t('board.you')}</span></span>
-  const Mark = ENGINE_MARK[engine]
+export interface BoardRowProps extends BoardEntryProps {
+  selected: boolean
+  stage: boolean
+  topic: boolean
+}
+
+function sameEntry(a: BoardEntryProps & Partial<BoardRowProps>, b: BoardEntryProps & Partial<BoardRowProps>): boolean {
+  const keys = ['item', 'dragging', 'line', 'selected', 'stage', 'topic'] as const
+  if (keys.some((key) => a[key] !== b[key])) return false
+  const [was, is] = [a.board, b.board]
+  return was.stages === is.stages && was.types === is.types && boardTopicOf(was, a.item) === boardTopicOf(is, b.item)
+}
+
+function useEntryProps({ board, item, dragging, line, onDragStart }: BoardEntryProps, className: string): React.HTMLAttributes<HTMLElement> {
+  const words = useEntryWords()(board, item)
+  return {
+    className: cx('bd-entry', className, dragging && 'dragging', line),
+    'data-n': item.number,
+    'data-at': item.updatedAt,
+    'data-tip': words,
+    'aria-label': words,
+    tabIndex: 0,
+    role: 'button',
+    draggable: !item.closed,
+    onDragStart: (e: React.DragEvent) => onDragStart(e, item)
+  } as React.HTMLAttributes<HTMLElement>
+}
+
+function Title({ item, tag, numbered = false }: { item: BoardItem; tag: BoardTypeTag | null; numbered?: boolean }) {
   return (
-    <span className="bd-who">
-      <Mark className="bd-eng" />
-      <span className="nm">{holder.name}</span>
-      {live !== 'idle' && <span className={`bd-live ${live}`} data-tip={t(live === 'run' ? 'board.card.running' : 'board.card.waitsOnYou')} />}
+    <span className="bd-top">
+      <span className="bd-ct">
+        {numbered && <span className="num">#{item.number} </span>}
+        {item.title}
+      </span>
+      {tag?.kind === 'bug' && (
+        <span className="bd-kind" data-tip={tag.name}>
+          <BoardBugGlyph />
+        </span>
+      )}
     </span>
   )
 }
 
-function NoteLine({ note }: { note: BoardCardNote }) {
+const TypeName = ({ tag }: { tag: BoardTypeTag | null }) => (tag?.kind === 'named' ? <span className="bd-tname">{tag.name}</span> : null)
+
+function Holder({ item }: { item: BoardItem }) {
   const t = useT()
-  switch (note.kind) {
-    case 'waiting':
-      return <div className="bd-c3 need">{t('board.card.waiting')}</div>
-    case 'review':
-      return <div className="bd-c3">{t('board.card.review', { name: note.reviewer })}</div>
-    case 'sent_back':
-      return <div className="bd-c3">{t('board.card.sentBack', { comment: note.comment })}</div>
-    case 'cancelled':
-      return <div className="bd-c3">{t('board.card.cancelled', { reason: note.reason })}</div>
-    default:
-      return assertNever(note)
-  }
+  if (!item.holder) return null
+  return <span className="bd-who">{item.holder.kind === 'user' ? t('board.you') : item.holder.name}</span>
 }
 
-function TopicOnCard({ topic }: { topic: BoardTopic }) {
-  const opened = useBoard((s) => s.boardView === 'board' && s.boardFilter.topicId === topic.id)
-  const said = `${topic.name} · ${useBoardTopicDone(topic.id)}`
-  const s = useBoardHost().store.getState
-  if (opened) return null
-  return (
-    <button
-      className="bd-on"
-      aria-label={said}
-      data-tip={said}
-      onClick={(e) => {
-        e.stopPropagation()
-        openBoardTopic(s(), topic.id)
-      }}
-      onKeyDown={(e) => e.key === 'Enter' && e.stopPropagation()}
-    >
-      <BoardTopicMark topic={topic} />
-      <span>{topic.name}</span>
-    </button>
-  )
-}
-
-function stoppedWords(t: T, { closed, hold, status, blockedReason = '' }: BoardItem): string | undefined {
-  if (closed) return undefined
-  if (hold) return hold.reason ? t('board.card.onHold', { reason: hold.reason }) : t('board.status.on_hold')
-  return status === 'blocked' ? t('board.card.blocked', { reason: blockedReason }) : undefined
-}
-
-export interface BoardCardProps {
-  board: Board
-  item: BoardItem
-  selected: boolean
-  dragging: boolean
-  inRow?: boolean | undefined
-  onDragStart: (e: React.DragEvent, item: BoardItem) => void
-  now?: number | undefined
-}
-
-function sameTopic(a: BoardCardProps, b: BoardCardProps): boolean {
-  if (a.board.topics === b.board.topics) return true
-  const [was, is] = [boardTopicOf(a.board, a.item), boardTopicOf(b.board, b.item)]
-  return was?.name === is?.name && was?.symbol === is?.symbol
-}
-
-const sameCard = (a: BoardCardProps, b: BoardCardProps): boolean =>
-  a.item === b.item &&
-  a.selected === b.selected &&
-  a.dragging === b.dragging &&
-  a.inRow === b.inRow &&
-  a.now === b.now &&
-  a.board.stages === b.board.stages &&
-  a.board.types === b.board.types &&
-  sameTopic(a, b)
-
-export const BoardCard = memo(function BoardCard({ board, item, selected, dragging, inRow, onDragStart, now }: BoardCardProps) {
+export const BoardCard = memo(function BoardCard(props: BoardEntryProps) {
+  const { board, item } = props
   const t = useT()
-  const live = useLive(item.holder)
-  const note = boardCardNote(board, item)
-  const topic = boardTopicOf(board, item)
+  const running = useLive(item.holder) === 'run'
   const tag = boardTypeTag(board, item)
-  const stopped = stoppedWords(t, item)
+  const word = boardCardWord(board, item)
   return (
-    <div
-      className={cx('bd-card', selected && 'sel', dragging && 'dragging', item.hold && !item.closed && 'held')}
-      data-n={item.number}
-      data-at={item.updatedAt}
-      data-topic={topic?.id}
-      tabIndex={0}
-      role="button"
-      draggable={!item.closed}
-      onDragStart={(e) => onDragStart(e, item)}
-    >
-      <div className="bd-c1">
-        <BoardStatusMark {...boardCardMark(board, item, live === 'run')} tip={stopped} />
-        {!item.closed && <span className="vh">{stopped ?? t(`board.status.${item.status}`)}</span>}
-        <span className="bd-ct">{item.title}</span>
-        {tag?.kind === 'bug' && (
-          <span className="bd-kind" role="img" aria-label={tag.name} data-tip={tag.name}>
-            <BoardBugGlyph />
-          </span>
-        )}
-      </div>
-      <div className="bd-c2">
+    <div {...useEntryProps(props, cx('bd-card', word === 'waiting' && 'mine'))}>
+      <Title item={item} tag={tag} />
+      <span className="bd-attrs">
+        <BoardStatusMark {...boardCardMark(board, item, running)} />
         <span className="num">#{item.number}</span>
-        {tag?.kind === 'named' && <span>{tag.name}</span>}
-        {topic && !inRow && <TopicOnCard topic={topic} />}
-        {item.holder && <Holder holder={item.holder} live={live} />}
-        {item.closed && now !== undefined && <span className="bd-age">{relTime(item.closed.at, now)}</span>}
-      </div>
-      {note && <NoteLine note={note} />}
+        <TypeName tag={tag} />
+        {word ? <span className={`bd-word${word === 'waiting' ? ' ink-waiting' : ''}`}>{t(`board.status.${word}`)}</span> : <Holder item={item} />}
+      </span>
     </div>
   )
-}, sameCard)
+}, sameEntry)
+
+export const BoardRow = memo(function BoardRow(props: BoardRowProps) {
+  const { board, item, selected, stage } = props
+  const t = useT()
+  const running = useLive(item.holder) === 'run'
+  const tag = boardTypeTag(board, item)
+  const waits = boardCardWord(board, item) === 'waiting'
+  const topic = props.topic && boardTopicOf(board, item)
+  return (
+    <div {...useEntryProps(props, 'bd-row')} aria-current={selected || undefined}>
+      <BoardStatusMark {...boardCardMark(board, item, running)} />
+      <span className="bd-main">
+        <Title item={item} tag={tag} numbered />
+        <span className="bd-attrs">
+          {(waits || item.closed) && <span className={`bd-word${waits ? ' ink-waiting' : ''}`}>{t(boardStatusKey(board, item))}</span>}
+          {stage && <span className="bd-stage">{boardStageName(board, item.stageId)}</span>}
+          {topic && (
+            <span className="bd-on">
+              <BoardTopicMark topic={topic} />
+              <span>{topic.name}</span>
+            </span>
+          )}
+          <TypeName tag={tag} />
+          <Holder item={item} />
+        </span>
+      </span>
+    </div>
+  )
+}, sameEntry)

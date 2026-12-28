@@ -1,13 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { ReactNode } from 'react'
-import type { AgentEngine, PermissionMode } from '@shared/protocol'
 import { SmallChevron } from '../../icons'
-import { MODES, shownMode } from '../../composer/mode-options'
-
-export function modeWord(engine: AgentEngine, mode: PermissionMode): string {
-  const shown = shownMode(engine, mode)
-  return MODES.find((m) => m.value === shown)?.short ?? shown
-}
 
 export function Choice({
   on,

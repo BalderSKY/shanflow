@@ -1,10 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
 import { engineFirePoint, type PermissionMode, type PromptImage, type ThinkingMode } from '@shared/protocol'
-import { logger } from '../platform/logger'
+import { checkoutRoots, realpathOr } from '../platform/checkout-roots'
 import type { StartTurnParams } from '../ports'
 import { FAST_TIER } from './models'
+import type { TrustLevel } from './project-trust'
 import type { JsonValue } from './server/protocol/serde_json/JsonValue'
 import type { ApprovalsReviewer } from './server/protocol/v2/ApprovalsReviewer'
 import type { AskForApproval } from './server/protocol/v2/AskForApproval'
@@ -30,8 +29,6 @@ export type TurnRequestInput = Pick<
   StartTurnParams,
   'prompt' | 'images' | 'permissionMode' | 'thinking' | 'cwd' | 'additionalDirectories' | 'network' | 'fastMode'
 >
-
-const log = logger('codex/options')
 
 const WIRE_EFFORT: Record<ThinkingMode, string> = {
   low: 'low',
@@ -140,9 +137,9 @@ export const compactLimitOf = (compactAt: number | undefined, window: number | u
 export const compactConfig = (limit: number | undefined): Record<string, JsonValue> =>
   limit === undefined ? {} : { model_auto_compact_token_limit: limit }
 
-export function threadConfig(cwd: string, additionalDirectories: string[]): Record<string, JsonValue> {
+export function threadConfig(cwd: string, additionalDirectories: string[], trust: TrustLevel): Record<string, JsonValue> {
   return {
-    projects: Object.fromEntries(trustRoots(cwd).map((root) => [root, { trust_level: 'trusted' }])),
+    projects: Object.fromEntries(trustRoots(cwd).map((root) => [root, { trust_level: trust }])),
     'tools.update_plan.enabled': true,
     'sandbox_workspace_write.writable_roots': [...additionalDirectories],
     'features.default_mode_request_user_input': true,
@@ -162,51 +159,8 @@ const trustRootCache = new Map<string, string[]>()
 export function trustRoots(cwd: string): string[] {
   let roots = trustRootCache.get(cwd)
   if (!roots) {
-    roots = resolveTrustRoots(cwd)
+    roots = checkoutRoots(cwd)
     trustRootCache.set(cwd, roots)
   }
   return [...roots]
-}
-
-function resolveTrustRoots(cwd: string): string[] {
-  const start = realpathOr(cwd)
-  for (let dir = start; ; dir = dirname(dir)) {
-    const dotGit = join(dir, '.git')
-    const kind = entryKind(dotGit)
-    if (kind === 'dir') return [dir]
-    if (kind === 'file') return linkedWorktreeRoots(dotGit, dir)
-    if (dirname(dir) === dir) return [start]
-  }
-}
-
-function linkedWorktreeRoots(dotGitFile: string, worktreeTop: string): string[] {
-  try {
-    const gitdirLine = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGitFile, 'utf8'))?.[1]
-    if (!gitdirLine) throw new Error('no gitdir line')
-    const gitdir = resolve(worktreeTop, gitdirLine.trim())
-    const commonDir = resolve(gitdir, readFileSync(join(gitdir, 'commondir'), 'utf8').trim())
-    const mainRoot = realpathSync(dirname(commonDir))
-    return mainRoot === worktreeTop ? [mainRoot] : [mainRoot, worktreeTop]
-  } catch (err) {
-    log.warn(`trust root of ${worktreeTop}: ${err instanceof Error ? err.message : String(err)}; trusting the worktree only`)
-    return [worktreeTop]
-  }
-}
-
-function entryKind(path: string): 'dir' | 'file' | undefined {
-  try {
-    const stat = statSync(path)
-    if (stat.isDirectory()) return 'dir'
-    return stat.isFile() ? 'file' : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function realpathOr(path: string): string {
-  try {
-    return realpathSync(path)
-  } catch {
-    return resolve(path)
-  }
 }

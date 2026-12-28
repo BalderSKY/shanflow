@@ -1,6 +1,7 @@
 {
   "receipt.line": "Committed {count, plural, one {# file} other {# files}}",
   "receipt.withSha": "Committed {count, plural, one {# file} other {# files}} · {sha}",
+  "empty.unreadable": "These changes couldn’t be read. Git may not have downloaded some of the files.",
   "empty.notGit": "This project is not under version control — changes need git.",
   "empty.noChanges": "No changes yet — diffs appear as the agent works.",
   "empty.comparingBranch": "Comparing {branch} to {base}…",
@@ -34,6 +35,7 @@
   "commitDock.count": "{included} of {files, plural, one {# file} other {# files}}",
   "diff.find": "Find in this diff",
   "diff.binary": "Binary file — not shown. {size}.",
+  "diff.unreadable": "This version couldn’t be read. Git may not have downloaded it.",
   "diff.noChangesIgnored": "No changes once whitespace is ignored.",
   "diff.noLineChanges": "No line changes to show.",
   "md.showSource": "Show source",

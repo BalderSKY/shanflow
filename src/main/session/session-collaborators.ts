@@ -7,6 +7,7 @@ import { GateRegistry } from './gates/gate-registry'
 import { StatusAuthority } from './status/status-authority'
 import { PlanDecisionCoordinator } from './plan/plan-decision-coordinator'
 import { MessageHub } from './messaging/messaging-delivery'
+import { wireSteers } from './messaging/steer-wiring'
 import type { McpCoordinator } from './mcp-coordinator'
 import type { McpApprovalCache } from './mcp-approval-cache'
 import { buildMcpCoordinator, primedMcpApprovals } from './mcp-collaborators'
@@ -19,7 +20,7 @@ import { WorktreeCoordinator } from './worktree-coordinator'
 import { buildRemoteSync, type RemoteSyncCoordinator } from './remote-sync/remote-sync-host'
 import { republishFacts, subscribeRemoteSync } from './remote-sync/remote-sync-taps'
 import { SessionWatcher, projectsInTranscriptDir } from './session-watcher'
-import { applySessionMode } from './session-mode'
+import { acceptEditsSeam } from './session-mode'
 import { TurnEngine } from './turn/turn-engine'
 import { TurnEvents } from './turn/turn-events'
 import type { TurnEnds } from './turn/turn-ends'
@@ -38,7 +39,7 @@ import { recordPlanDecision } from '../transcript/plan-decision-sidecar'
 import { requireSession, projectPath } from './session-lookup'
 import { wireBrowser } from './browser-wiring'
 import type { ScheduleCoreRef } from './schedule/schedule-core'
-import type { BoardCoreRef } from './board/board-core'
+import type { ProjectToolCores } from './project-tool-cores'
 import { subscribeScheduleHooks } from './schedule/schedule-hooks'
 import { wireTurnEndNotices } from './turn/turn-end-notices'
 import { wireLimitContinue } from './plan/limit-continue-wiring'
@@ -71,7 +72,7 @@ export interface SessionCollaboratorDeps {
   onTimelinePush?: ((projectId: string, body: TimelinePushBody) => void) | undefined
   sweepSessionState: (sessionId: string) => void
   scheduleCore: ScheduleCoreRef
-  boardCore: BoardCoreRef
+  toolCores: ProjectToolCores
 }
 
 interface TurnCore {
@@ -141,7 +142,7 @@ function buildTurnCore(deps: SessionCollaboratorDeps): TurnCore {
   const { emit, ports } = deps
   const events = new TurnEvents()
   const mcpApprovals = primedMcpApprovals(ports)
-  const config = new TurnConfigResolver(ports, { approvalOf: (path) => mcpApprovals.current(path), boardOn: (projectId) => deps.boardCore.current?.isOn(projectId) === true })
+  const config = new TurnConfigResolver(ports, { approvalOf: (path) => mcpApprovals.current(path), boardOn: deps.toolCores.boardOn, sessionMapOn: deps.toolCores.sessionMapOn })
   const state = buildTurnEngineState(ports, config, events)
   const { status } = state
   const factEmit = republishFacts(events, emit)
@@ -155,7 +156,7 @@ function buildTurnCore(deps: SessionCollaboratorDeps): TurnCore {
     deadlineMs: Number(process.env.SHANFLOW_UNATTENDED_DEADLINE_MS) || undefined,
     sendPrompt: (id, prompt) => engine.sendPrompt(id, prompt, {}, { keepHeldCards: true }),
     sendOwnPrompt: (id, text, answer) => messages.sendOwnNow(id, text, answer),
-    acceptEdits: (id) => applySessionMode(ports, (s) => engine.liveRun(s), id, 'acceptEdits')
+    ...acceptEditsSeam({ ports, emit, liveRun: (id) => engine.liveRun(id), modeOf: (s) => config.effectiveOptions(s).permissionMode })
   })
   const messages = buildMessageHub(deps, state, gates, config)
   const seams = {
@@ -165,7 +166,8 @@ function buildTurnCore(deps: SessionCollaboratorDeps): TurnCore {
     events,
     status: statusAuthority,
     schedules: deps.scheduleCore,
-    board: deps.boardCore,
+    board: deps.toolCores.board,
+    sessionMap: deps.toolCores.sessionMap,
     stopTurn: (id: string) => engine.interrupt(id)
   }
   const parts = buildTurnEngineCollaborators(state, ports, config, seams)
@@ -175,11 +177,7 @@ function buildTurnCore(deps: SessionCollaboratorDeps): TurnCore {
   events.on('parkedReplyEnded', (id) => messages.onTurnEnded(id))
   events.on('userPrompted', (id) => messages.onUserPrompt(id))
   events.on('stopHoldChanged', (id) => messages.refreshQueueHold(id))
-  events.on('steerRecovered', (id, steer) => {
-    messages.parkRecoveredSteer(id, steer)
-    messages.flushQueue(id)
-  })
-  events.on('steerTakenBack', (id, clientMsgId) => messages.requeueTakenBack(id, clientMsgId))
+  wireSteers(events, messages)
   return { config, events, ends: parts.idlePark.ends, status, statusAuthority, engine, gates, messages, mcpApprovals }
 }
 
@@ -193,11 +191,12 @@ function buildMessageHub(
   const { status, registry } = state
   return new MessageHub(emit, ports, gates.messaging, {
     isMidTurn: (id) => status.isMidTurn(id),
-    isStopped: (id) => status.isStopped(id),
-    liftStop: (id) => registry.liftStop(id),
+    isStopped: (id) => status.isStopped(id) || (!status.isRunning(id) && registry.holdsQueue(id)),
+    queueHold: registry,
     hasOpenGate: (id) => gates.hasOpenGate(id),
     liveRun: (id) => status.liveRun(id),
     turnTargetHint: (id) => status.turnTargetHint(id),
+    sessionMap: (projectId) => deps.toolCores.sessionMap.current?.get(projectId),
     isSendTrusted: (from, targetId, allApplies) => gates.isTrusted(from, targetId, allApplies),
     isBypass: (id) => {
       const session = ports.sessionStore.getSession(id)

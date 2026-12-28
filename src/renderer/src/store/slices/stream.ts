@@ -100,7 +100,11 @@ export const streamEvents: EventHandlers<
       const items = s.threads[sid] ?? []
       const at = rowAt(items, 'thinking', e.itemId)
       const row = items[at]
-      if (!e.text) return at < 0 || items.slice(at + 1).every(takesNoLine) ? s : { threads: { ...s.threads, [sid]: items.filter((_, j) => j !== at) } }
+      if (!e.text) {
+        if (row?.role !== 'thinking') return s
+        if (items.slice(at + 1).every(takesNoLine)) return withRow(s, sid, at, { ...row, endedAt: Date.now() })
+        return { threads: { ...s.threads, [sid]: items.filter((_, j) => j !== at) } }
+      }
       const durationMs = e.durationMs !== undefined ? { durationMs: e.durationMs } : {}
       if (row?.role === 'thinking')
         return withRow(s, sid, at, { ...row, text: e.text, streaming: undefined, ...durationMs })

@@ -57,6 +57,8 @@ import type { SchedulesSlice } from './slices/schedules'
 import type { BoardSlice } from './slices/board'
 import type { RequestsSlice } from './slices/requests'
 import type { BoardSurfaceSlice } from './slices/board-surface'
+import type { SessionMapSurfaceSlice } from './slices/session-map-surface'
+import type { MessagesPanelSlice } from './slices/messages-panel'
 import type { PlacementsSlice } from './slices/placements'
 import type { ToolWindowsSlice } from './slices/tool-windows'
 import type { ThreadSnapSlice } from './slices/thread-snap'
@@ -148,6 +150,8 @@ export interface State
     BoardSlice,
     RequestsSlice,
     BoardSurfaceSlice,
+    SessionMapSurfaceSlice,
+    MessagesPanelSlice,
     PlacementsSlice,
     ToolWindowsSlice,
     ThreadSnapSlice {

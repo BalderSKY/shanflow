@@ -53,7 +53,7 @@ const canSetUp = (auth: EngineAuth): boolean => auth.state === 'missing' || auth
 function GoogleBody({ auth, signIn }: { auth: EngineAuth; signIn: AgySignIn }) {
   const t = useT()
   if (auth.state === 'ready') return <p>{t('settings.signIn.agy.signedIn')}</p>
-  if (signIn.step.at !== 'before') return <TerminalBody signIn={signIn} missing={auth.state === 'missing'} />
+  if (signIn.step.at !== 'before') return <TerminalBody signIn={signIn} auth={auth} />
   if (!canSetUp(auth)) {
     const reason = engineReason(auth)
     return reason ? <EngineCopy text={reason} /> : null
@@ -62,6 +62,7 @@ function GoogleBody({ auth, signIn }: { auth: EngineAuth; signIn: AgySignIn }) {
   return (
     <>
       <p>{t('settings.signIn.agy.lead')}</p>
+      {auth.ownKeySetUp && <p>{t('chrome.engine.agy.ownKey')}</p>}
       <button type="button" className="si-link si-more" aria-expanded={signIn.manual} onClick={signIn.toggleManual}>
         {signIn.manual ? t('settings.signIn.hideSteps') : t('settings.signIn.manualSteps')}
       </button>
@@ -86,15 +87,16 @@ function GoogleBody({ auth, signIn }: { auth: EngineAuth; signIn: AgySignIn }) {
   )
 }
 
-function TerminalBody({ signIn, missing }: { signIn: AgySignIn; missing: boolean }) {
+function TerminalBody({ signIn, auth }: { signIn: AgySignIn; auth: EngineAuth }) {
   const { step } = signIn
   const ended = step.at === 'ended' || step.at === 'install-failed'
-  const installing = step.at === 'installing' || (step.at === 'starting' && missing)
+  const installing = step.at === 'installing' || (step.at === 'starting' && auth.state === 'missing')
   const link = useTerminalLink(step.at === 'signing-in' ? step.terminalId : null)
   const t = useT()
   return (
     <>
       {step.at === 'ended' && <p className="si-fail">{t('settings.signIn.stillSignedOut')}</p>}
+      {step.at === 'ended' && auth.ownKeySetUp && <p>{t('chrome.engine.agy.ownKey')}</p>}
       {step.at === 'install-failed' && (
         <p className="si-fail">
           {t('settings.signIn.agy.installFailed')}{' '}

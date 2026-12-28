@@ -306,42 +306,69 @@
   display: flex;
   flex-direction: column;
 }
-.fv-html-preview {
-  display: block;
-  width: 100%;
-  height: 100%;
-  flex: 1;
-  border: 0;
-  background: #fff;
-}
 .fv-webview {
   display: flex;
   width: 100%;
-  height: 100%;
+  min-height: 0;
   flex: 1;
   border: 0;
   background: #fff;
 }
-.fv-html-winonly {
-  height: 100%;
+.fv-webview:focus-visible {
+  box-shadow: none;
+}
+.fv-webview:is(.panel-dragging *) {
+  pointer-events: none;
+}
+.fv-html-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 38px;
+  padding: 5px var(--sp-2) 5px var(--sp-4);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  font-size: var(--fs-label);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+.fv-html-strip > span {
+  flex: 1;
+  min-width: 0;
+}
+.fv-html-none {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 24px;
+  gap: 6px;
+  padding: var(--sp-6);
   text-align: center;
-  color: var(--text-2);
+  font-size: var(--fs-ui);
 }
-.fv-html-winonly .wt {
+.fv-html-none .wt {
   font-weight: var(--fw-medium);
   color: var(--text);
 }
-.fv-html-winonly .ws {
-  font-size: var(--fs-ui);
-  max-width: 42ch;
-  line-height: 1.5;
+.fv-html-none .ws {
+  max-width: 44ch;
+  margin-bottom: 10px;
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+:is(.fv-html-strip, .fv-html-none) .btn {
+  flex: none;
+  padding: 0 10px;
+}
+:is(.fv-html-strip, .fv-html-none) .btn[aria-expanded='true'] {
+  background: var(--ctl-fill-hover);
+}
+:is(.fv-html-strip, .fv-html-none) .btn svg {
+  width: 12px;
+  height: 12px;
+  color: var(--text-3);
 }
 
 .fv-zoom {
@@ -475,7 +502,7 @@
   text-align: center;
   margin: auto;
 }
-.fv-svg .fv-svg-stage svg {
+.fv-svg .fv-svg-stage img {
   display: block;
   margin: 0 auto;
   max-width: min(60vw, 560px);
@@ -848,6 +875,7 @@
 .mmd-scale {
   flex: none;
   width: 100%;
+  contain: paint;
 }
 .mmd-zoom {
   position: absolute;

@@ -1,5 +1,4 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { PermissionMode } from '@shared/protocol'
 import type { AgyProfile } from './agy-profile'
 import type { AcpConnection } from './wire/connection'
 import type { SessionConfigOption, SessionState, SessionUpdate } from './wire/types'
@@ -18,13 +17,9 @@ export class ModeTable {
     this.current = state.modes?.currentModeId ?? this.optionOf('mode')?.currentValue
   }
 
-  public idOf(mode: PermissionMode): string | undefined {
-    return mode === 'bypass' ? undefined : (this.profile.modeIds[mode] ?? undefined)
-  }
-
-  public async apply(conn: AcpConnection, sessionId: string, mode: PermissionMode, signal?: AbortSignal): Promise<void> {
-    const id = this.idOf(mode)
-    if (id === undefined || id === this.current) return
+  public async askFirst(conn: AcpConnection, sessionId: string, signal?: AbortSignal): Promise<void> {
+    const id = this.profile.modeIds.default
+    if (id === null || id === this.current) return
     if (this.profile.modeVia === 'set_mode') {
       await conn.request('session/set_mode', { sessionId, modeId: id }, signal)
       this.current = id
@@ -41,12 +36,18 @@ export class ModeTable {
   }
 
   public observe(update: SessionUpdate): void {
-    if (update.sessionUpdate === 'current_mode_update') this.current = update.currentModeId
+    if (update.sessionUpdate === 'current_mode_update') this.moved(update.currentModeId)
     else if (update.sessionUpdate === 'config_option_update') this.replace(update.configOptions)
   }
 
   public get configOptions(): readonly SessionConfigOption[] {
     return this.options
+  }
+
+  private moved(mode: string): void {
+    const option = this.optionOf('mode')
+    this.options = this.options.map((o) => (o === option ? { ...o, currentValue: mode } : o))
+    this.current = mode
   }
 
   private replace(options: SessionConfigOption[]): void {

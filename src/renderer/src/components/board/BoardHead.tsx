@@ -1,36 +1,104 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Board } from '@shared/protocol'
-import { boardItemsWaitingForUser } from '@shared/board/board-read'
+import { boardStageName } from '@shared/board/board-read'
 import { useT } from '../../i18n'
-import type { MenuPos } from '../sidebar/RailMenu'
-import { RailMenu } from '../sidebar/RailMenu'
-import { boardFilterCount } from './board-filter'
+import { RailMenu, type MenuPos } from '../sidebar/RailMenu'
+import { NO_BOARD_FILTER, boardFilterCount, boardFilterOn, boardPickedStage } from './board-filter'
+import { useBoardFilter, useBoardLayout, useNarrowBoard } from './board-layout'
 import { BoardFilterMenu } from './BoardFilterMenu'
 import { BoardHeadGlyph } from './BoardGlyphs'
-import { BoardTitleFilter } from './BoardTitleFilter'
+import { BoardReviewCount } from './BoardReviewCount'
+import { BoardStatusDropdown } from './BoardStatusDropdown'
+import { BoardSearchButton } from './BoardSearch'
 import { useBoard, useBoardHost } from './board-host'
+import { BoardItemName, BoardItemSteps } from './item/BoardItemHead'
 
 const below = (e: React.MouseEvent<HTMLElement>): MenuPos => {
   const r = e.currentTarget.getBoundingClientRect()
   return { x: r.right, y: r.bottom, fromKeyboard: e.detail === 0 }
 }
 
-export function BoardTitle({ board }: { board: Board | undefined }) {
+const inUse = (board: Board | null | undefined): board is Board => !!board?.on && board.items.length > 0
+
+function PickedStage({ board }: { board: Board }) {
   const t = useT()
-  const review = useBoard((s) => s.boardFilter.review)
-  const setBoardFilter = useBoard((s) => s.setBoardFilter)
-  const count = board ? boardItemsWaitingForUser(board).length : 0
+  const narrow = useNarrowBoard(board)
+  const filter = useBoardFilter(board)
+  const stageId = boardPickedStage(filter)
+  if (!boardFilterOn(filter)) return null
   return (
     <>
-      <span className="nm">{t('board.title')}</span>
-      {count > 0 && (
-        <button className={`bd-rev${review ? ' on' : ''}`} aria-pressed={review} data-tip={t('board.head.reviewChip')} onClick={() => setBoardFilter({ review: !review })}>
-          <span className="bd-ring" />
-          {count}
-          <span className="w">{t('board.head.toReview')}</span>
+      {stageId && (
+        <button className="bd-act on" data-tip={t('board.stage.all')} onClick={() => narrow({ stageId: null })}>
+          {boardStageName(board, stageId)}
+          <BoardHeadGlyph kind="x" />
         </button>
       )}
+      <button className="bd-act" onClick={() => narrow(NO_BOARD_FILTER)}>
+        {t('board.filter.clear')}
+      </button>
+    </>
+  )
+}
+
+export function BoardTitle({ board, inWindow = false }: { board: Board | null | undefined; inWindow?: boolean }) {
+  const t = useT()
+  const host = useBoardHost()
+  const project = useBoard(() => host.projectName())
+  const { columns, roomy } = useBoardLayout()
+  const open = useBoard((s) => s.boardItemOpen)
+  if (open !== null && !roomy && inUse(board)) return <BoardItemName itemNumber={open} />
+  return (
+    <div className="bd-headline">
+      <span className="nm">{t('board.title')}</span>
+      {!inWindow && <span className="bd-proj">{project}</span>}
+      {columns && inUse(board) && (
+        <>
+          <BoardStatusDropdown board={board} />
+          <BoardReviewCount board={board} />
+          <PickedStage board={board} />
+        </>
+      )}
+    </div>
+  )
+}
+
+const STEP_LEFT = 182
+
+function SideScroll() {
+  const t = useT()
+  const { area } = useBoardLayout()
+  const [at, setAt] = useState({ left: 0, room: 0 })
+  useEffect(() => {
+    if (!area || typeof ResizeObserver === 'undefined') return undefined
+    const look = (): void => setAt({ left: area.scrollLeft, room: area.scrollWidth - area.clientWidth })
+    const ro = new ResizeObserver(look)
+    const watch = (): void => {
+      ro.disconnect()
+      for (const el of [area, ...area.children]) ro.observe(el)
+    }
+    const swapped = new MutationObserver(watch)
+    swapped.observe(area, { childList: true })
+    watch()
+    area.addEventListener('scroll', look, { passive: true })
+    return () => {
+      ro.disconnect()
+      swapped.disconnect()
+      area.removeEventListener('scroll', look)
+    }
+  }, [area])
+  if (!area || at.room < 2) return null
+  const go = (dir: 1 | -1) => () => area.scrollBy({ left: dir * Math.max(STEP_LEFT, area.clientWidth - STEP_LEFT), behavior: 'smooth' })
+  const [earlier, later] = [t('board.stage.earlier'), t('board.stage.later')]
+  return (
+    <>
+      <button className="ico-btn bd-ib" aria-label={earlier} data-tip={earlier} disabled={at.left < 1} onClick={go(-1)}>
+        <BoardHeadGlyph kind="back" />
+      </button>
+      <button className="ico-btn bd-ib" aria-label={later} data-tip={later} disabled={at.left >= at.room - 1} onClick={go(1)}>
+        <BoardHeadGlyph kind="next" />
+      </button>
     </>
   )
 }
@@ -38,7 +106,6 @@ export function BoardTitle({ board }: { board: Board | undefined }) {
 function MoreMenu({ pos, inside, onClose }: { pos: MenuPos; inside: React.RefObject<HTMLElement | null>; onClose: () => void }) {
   const t = useT()
   const host = useBoardHost()
-  const s = host.store.getState
   const run = (then: () => void) => () => {
     onClose()
     then()
@@ -46,36 +113,50 @@ function MoreMenu({ pos, inside, onClose }: { pos: MenuPos; inside: React.RefObj
   return (
     <RailMenu pos={pos} onClose={onClose} beside alsoInside={[inside]} className="ctx-menu bd-menu">
       <button onClick={run(() => host.openSettings())}>{t('board.menu.stagesTypes')}</button>
-      <button onClick={run(() => s().setBoardView('done'))}>{t('board.menu.doneList')}</button>
       <div className="rail-div" />
-      <button onClick={run(() => s().setBoardForm({ kind: 'off' }))}>{t('board.menu.turnOff')}</button>
+      <button onClick={run(() => host.store.getState().setBoardForm({ kind: 'off' }))}>{t('board.menu.turnOff')}</button>
     </RailMenu>
   )
 }
 
-type HeadMenu = { kind: 'filter' | 'more'; pos: MenuPos }
-
-export function BoardActions({ board }: { board: Board }) {
+function FilterButton({ board }: { board: Board }) {
   const t = useT()
-  const [menu, setMenu] = useState<HeadMenu | null>(null)
-  const filters = useBoard((s) => boardFilterCount(board, s.boardFilter))
-  const filterRef = useRef<HTMLButtonElement>(null)
-  const moreRef = useRef<HTMLButtonElement>(null)
-  const open = (kind: HeadMenu['kind']) => (e: React.MouseEvent<HTMLButtonElement>) =>
-    setMenu(menu?.kind === kind ? null : { kind, pos: below(e) })
-  const filterName = filters ? t('board.head.filterOn', { count: filters }) : t('board.head.filter')
+  const ref = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState<MenuPos | null>(null)
+  const count = boardFilterCount(useBoardFilter(board))
+  const name = count ? t('board.head.filterOn', { count }) : t('board.head.filter')
   return (
     <>
-      <BoardTitleFilter beside={filterRef} />
-      <button ref={filterRef} className={`ico-btn bd-ib${filters ? ' on' : ''}`} aria-label={filterName} data-tip={filterName} aria-haspopup="menu" aria-expanded={menu?.kind === 'filter'} onClick={open('filter')}>
+      <button ref={ref} className={`ico-btn bd-ib${count ? ' on' : ''}`} aria-label={name} data-tip={name} aria-haspopup="menu" aria-expanded={pos !== null} onClick={(e) => setPos(pos ? null : below(e))}>
         <BoardHeadGlyph kind="filter" />
-        {filters > 0 && <span className="n">{filters}</span>}
       </button>
-      <button ref={moreRef} className="ico-btn bd-ib" aria-label={t('board.head.more')} data-tip={t('board.head.more')} aria-haspopup="menu" aria-expanded={menu?.kind === 'more'} onClick={open('more')}>
+      {pos && <BoardFilterMenu board={board} pos={pos} inside={ref} onClose={() => setPos(null)} />}
+    </>
+  )
+}
+
+export function BoardActions({ board }: { board: Board | null | undefined }) {
+  const t = useT()
+  const { columns, roomy } = useBoardLayout()
+  const open = useBoard((s) => s.boardItemOpen)
+  const ref = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState<MenuPos | null>(null)
+  if (!board?.on) return null
+  if (open !== null && !roomy) return <BoardItemSteps board={board} itemNumber={open} />
+  const name = t('board.head.more')
+  return (
+    <>
+      {inUse(board) && (
+        <>
+          {columns && <SideScroll />}
+          <BoardSearchButton board={board} />
+          <FilterButton board={board} />
+        </>
+      )}
+      <button ref={ref} className="ico-btn bd-ib" aria-label={name} data-tip={name} aria-haspopup="menu" aria-expanded={pos !== null} onClick={(e) => setPos(pos ? null : below(e))}>
         <BoardHeadGlyph kind="more" />
       </button>
-      {menu?.kind === 'filter' && <BoardFilterMenu board={board} pos={menu.pos} inside={filterRef} onClose={() => setMenu(null)} />}
-      {menu?.kind === 'more' && <MoreMenu pos={menu.pos} inside={moreRef} onClose={() => setMenu(null)} />}
+      {pos && <MoreMenu pos={pos} inside={ref} onClose={() => setPos(null)} />}
     </>
   )
 }

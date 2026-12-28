@@ -55,6 +55,9 @@ html[data-theme='light'] :is(.code-block, .term-box) {
 .md-mermaid-svg {
   min-height: 1.5em;
 }
+.md-mermaid-svg > div {
+  contain: paint;
+}
 .md-mermaid-svg svg {
   width: auto;
   max-width: 100%;

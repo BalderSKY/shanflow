@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { forwardRef, useEffect, useImperativeHandle, useRef, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, type ClipboardEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { serialize, type RichValue } from './mention'
 import { buildAgentChip, buildFileRef, buildHashChip, buildRef, buildTermRef, hydrateRefs, paintRef, termTagOf } from './tokens'
 import { caretToEnd, fillDoc, insertLine, insertWords, prependDoc, showLiveWords, snapshotDoc, takeBackRestored, unwrapRestored, type LiveWords } from './doc'
 import { caretOnEdge, type Edge } from './caret-line'
-import { tokenKey } from './token-keys'
+import { deleteSelectedTokens, tokenKey } from './token-keys'
+import { useTagPress } from './useTagPress'
 import { caretText, deleteBeforeCaret, insertNodeAtCaret, insertPlainText } from './caret-edit'
 import { buildBoardRef, type BoardRefLook } from './board-ref'
 import { composerBoardResolver, openBoardAtItem } from './board-ref-store'
@@ -51,6 +52,7 @@ export interface RichInputHandle {
 }
 
 export interface RichInputProps {
+  peeking: boolean
   placeholder: string
   ariaControls?: string | undefined
   ariaExpanded: boolean
@@ -60,6 +62,7 @@ export interface RichInputProps {
   onPaste(e: ClipboardEvent<HTMLDivElement>): void
   onRefClick(id: string): void
   onTermClick(tag: TerminalTag): void
+  onFileClick(tag: HTMLElement, e: MouseEvent): void
   onCaretClick(): void
   onBlur(): void
   onCompositionStart(): void
@@ -80,20 +83,7 @@ export const RichInput = forwardRef<RichInputHandle, RichInputProps>(function Ri
     el?.addEventListener('beforeinput', undo)
     return () => el?.removeEventListener('beforeinput', undo)
   }, [onUndo])
-  const savedRange = useRef<Range | null>(null)
-  useEffect(() => {
-    const save = () => {
-      const el = elRef.current
-      const sel = window.getSelection()
-      if (!el || !sel || !sel.rangeCount) return
-      const range = sel.getRangeAt(0)
-      if (el.contains(range.startContainer) && el.contains(range.endContainer)) {
-        savedRange.current = range.cloneRange()
-      }
-    }
-    document.addEventListener('selectionchange', save)
-    return () => document.removeEventListener('selectionchange', save)
-  }, [])
+  const { kept, ...press } = useTagPress(elRef, props)
 
   function insertToken(deleteCount: number, token: HTMLElement): void {
     deleteBeforeCaret(deleteCount)
@@ -119,7 +109,7 @@ export const RichInput = forwardRef<RichInputHandle, RichInputProps>(function Ri
       focus: () => elRef.current?.focus(),
       insertQuote: (block) => {
         if (!elRef.current) return
-        insertLine(elRef.current, savedRange.current, buildRef(block))
+        insertLine(elRef.current, kept.current, buildRef(block))
         props.onInput()
       },
       isEmpty: () => {
@@ -160,7 +150,7 @@ export const RichInput = forwardRef<RichInputHandle, RichInputProps>(function Ri
       insertChip: (deleteCount, chip) => insertToken(deleteCount, buildHashChip(chip)),
       dropChips: (chips) => {
         if (!elRef.current) return
-        insertWords(elRef.current, savedRange.current, chips.map(buildHashChip))
+        insertWords(elRef.current, kept.current, chips.map(buildHashChip))
         props.onInput()
       },
       insertAgentChip: (deleteCount, name) => insertToken(deleteCount, buildAgentChip(name)),
@@ -221,9 +211,12 @@ export const RichInput = forwardRef<RichInputHandle, RichInputProps>(function Ri
       }}
       onMouseDown={(e) => {
         props.onCaretClick()
+        press.onMouseDown(e)
         if ((e.target as Element).closest?.(':is(.iref, .tref) .x')) e.preventDefault()
       }}
+      onContextMenu={press.onContextMenu}
       onClick={(e) => {
+        press.onClick(e)
         const tok = (e.target as Element).closest?.('.iref, .tref, .bref')
         if (!(tok instanceof HTMLElement)) return
         if (tok.classList.contains('bref')) return openBoardAtItem(Number(tok.dataset.number))
@@ -234,11 +227,15 @@ export const RichInput = forwardRef<RichInputHandle, RichInputProps>(function Ri
         else if (tok.dataset.refId) props.onRefClick(tok.dataset.refId)
       }}
       onKeyDown={(e) => {
-        if (e.defaultPrevented || isComposing(e) || !elRef.current || !tokenKey(e, elRef.current, props.onInput)) props.onKeyDown(e)
+        press.onKeyDown()
+        if (e.defaultPrevented || isComposing(e) || !tokenKey(e, e.currentTarget)) props.onKeyDown(e)
       }}
       onPaste={props.onPaste}
       onBlur={props.onBlur}
-      onCompositionStart={props.onCompositionStart}
+      onCompositionStart={(e) => {
+        props.onCompositionStart()
+        deleteSelectedTokens(e.currentTarget)
+      }}
       onCompositionEnd={props.onCompositionEnd}
     />
   )

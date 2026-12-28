@@ -8,7 +8,8 @@ import {
   type OptionPatch,
   type ThinkingMode
 } from './protocol'
-import { ENGINES, modelEngine, planAllowed } from './engines'
+import { ENGINES, modelEngine } from './engines'
+import { modeOnto, runMode, startMode } from './modes'
 
 export interface OptionLayers {
   app: SessionOptions
@@ -53,9 +54,12 @@ export function engineDefaults(
   }
 }
 
-export function newViewOptions(engine: AgentEngine, picks: OptionOverrides): OptionOverrides {
+export type NewViewPicks = OptionOverrides & { modeOn?: AgentEngine | undefined }
+
+export function newViewOptions(engine: AgentEngine, picks: NewViewPicks): OptionOverrides {
   const keys = ENGINES[engine].settingsKeys
-  const { model, thinking, permissionMode } = keys ? { ...picks, model: picks[keys.model], thinking: picks[keys.thinking] } : picks
+  const { model, thinking } = keys ? { model: picks[keys.model], thinking: picks[keys.thinking] } : picks
+  const permissionMode = picks.permissionMode && modeOnto(picks.modeOn ?? 'claude', engine, picks.permissionMode)
   return Object.fromEntries(Object.entries({ model, thinking, permissionMode }).filter(([, v]) => v !== undefined))
 }
 
@@ -65,6 +69,7 @@ export function resolveSessionOptions(engine: AgentEngine, layers: OptionLayers)
   const defaults = engineDefaults(engine, project, app)
   const model = engineModel(engine, [perCall?.model, session?.model, defaults.model])
   if (engine === 'claude') return { ...resolved, model, network: undefined }
+  const ownMode = perCall?.permissionMode ?? session?.permissionMode
   const compact = ENGINES[engine].settingsKeys!.compact
   return {
     ...resolved,
@@ -72,7 +77,7 @@ export function resolveSessionOptions(engine: AgentEngine, layers: OptionLayers)
     thinking: perCall?.thinking ?? session?.thinking ?? defaults.thinking,
     compactAt: perCall?.compactAt ?? session?.compactAt ?? project?.[compact] ?? (app[compact] || undefined),
     ...(engine === 'codex' && project?.codexSkillsOff ? { codexSkillsOff: project.codexSkillsOff } : {}),
-    permissionMode: resolved.permissionMode === 'plan' && !planAllowed(engine) ? 'default' : resolved.permissionMode,
+    permissionMode: ownMode ? runMode(engine, ownMode) : startMode(engine, resolved.permissionMode),
     fallbackModel: undefined,
     skills: undefined,
     skillsOff: undefined,

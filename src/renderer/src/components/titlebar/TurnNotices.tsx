@@ -19,28 +19,25 @@ export function TurnNotices() {
   const activeId = useStore((s) => s.activeId)
   const inSession = useStore((s) => s.view === 'session')
   const dropTurnNotice = useStore((s) => s.dropTurnNotice)
-  const [held, setHeld] = useState(false)
+  const [pointed, setPointed] = useState<string | null>(null)
+  const held = notices.some((n) => cardKey(n) === pointed)
 
   useEffect(() => {
     if (inSession && activeId) dropTurnNotice(activeId)
   }, [inSession, activeId, dropTurnNotice])
 
   return (
-    <div
-      className="turn-notices"
-      role="status"
-      aria-live="polite"
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
-    >
+    <div className="turn-notices" role="status" aria-live="polite" onMouseLeave={() => setPointed(null)}>
       {notices.map((n) => (
-        <NoticeCard key={`${n.sessionId}:${n.at}`} notice={n} held={held} />
+        <NoticeCard key={cardKey(n)} notice={n} held={held} onPoint={() => setPointed(cardKey(n))} />
       ))}
     </div>
   )
 }
 
-function NoticeCard({ notice, held }: { notice: TurnNotice; held: boolean }) {
+const cardKey = (n: TurnNotice): string => `${n.sessionId}:${n.at}`
+
+function NoticeCard({ notice, held, onPoint }: { notice: TurnNotice; held: boolean; onPoint: () => void }) {
   const t = useT()
   const title = useStore((s) => s.sessions.find((x) => x.id === notice.sessionId)?.title) ?? t('chrome.notice.aSession')
   const openSession = useStore((s) => s.openSession)
@@ -64,7 +61,7 @@ function NoticeCard({ notice, held }: { notice: TurnNotice; held: boolean }) {
   }, [out, notice.sessionId, dropTurnNotice])
 
   return (
-    <div className={`tf-note${out ? ' out' : ''}`}>
+    <div className={`tf-note${out ? ' out' : ''}`} onMouseOver={onPoint}>
       <button
         type="button"
         className="tf-note-open"

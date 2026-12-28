@@ -4,4 +4,7 @@ import { definePromptFile } from './loader'
 
 const P = definePromptFile(forkedYaml, 'forked-folder')
 
-export const forkedFolderNote = (at: { folder: string; branch: string; from: string }): string => P.render('note', at)
+type FolderFacts = { folder: string; branch: string; from: string }
+
+export const forkedFolderNote = (at: FolderFacts): string => P.render('note', at)
+export const movedFolderNote = (at: FolderFacts): string => P.render('moved', at)

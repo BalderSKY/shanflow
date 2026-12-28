@@ -10,12 +10,13 @@ import {
   type HistoryGap,
   type HistoryRead
 } from '../thread-reconcile'
-import { isLiveOnly, reconcile, tailSplice, TRANSCRIPT_ROLES } from '../history-merge'
+import { beganMidTurn, isLiveOnly, joinMidTurn, reconcile, tailSplice, TRANSCRIPT_ROLES } from '../history-merge'
 import { refreshSubAgents } from './subagent-runs'
 import { historyToThreadItems } from '../../thread/history-items'
 import { nextId } from '../ids'
 import { trace } from '../../components/lib/trace'
 import type { StoreGet, StoreSet } from './kit'
+import { showDueBrowser } from './browser'
 import { advertisedWindow } from '../context-window'
 import { without } from '../session-sweep'
 import { turnRunning } from '../session-status'
@@ -55,7 +56,7 @@ function withGap(
   return rest
 }
 
-export type HistoryState = 'loaded' | 'owed' | 'error' | 'missing'
+export type HistoryState = 'loaded' | 'owed' | 'error' | 'missing' | 'gone'
 
 function enterSession(set: StoreSet, get: StoreGet, id: string): void {
   log('openSession', { sid: id })
@@ -69,7 +70,7 @@ function enterSession(set: StoreSet, get: StoreGet, id: string): void {
     view: 'session',
     agentStack: [],
     magnify: null,
-    focusedPeerId: null,
+   
     changesScope: null,
     ...(switching ? { compareBase: null, reviewWalk: null, prReceipt: null } : {}),
     freshStop: {}
@@ -79,6 +80,7 @@ function enterSession(set: StoreSet, get: StoreGet, id: string): void {
   if (session) {
     set({ selectedProjectId: session.projectId, playgroundPicked: false })
     get().applyProjectDockPrefs(session.projectId)
+    showDueBrowser(set, get, id)
   }
   api.resumeSession(id).catch(() => {})
   if (get().inbox[id]) set((s) => ({ inbox: { ...s.inbox, [id]: 0 } }))
@@ -116,7 +118,7 @@ function appliedRead(s: State, id: string, read: HistoryRead, thread: ThreadItem
   const plan = running ? undefined : latestPlan(read.items)
   return {
     threads: { ...s.threads, [id]: endPlans(thread, running || planWaitsOnTask(thread, s, id)) },
-    historyState: { ...s.historyState, [id]: running ? 'owed' : read.missing ? 'missing' : 'loaded' },
+    historyState: { ...s.historyState, [id]: running ? 'owed' : read.missing === 'gone' ? 'gone' : read.missing ? 'missing' : 'loaded' },
     historyGap: withGap(s.historyGap, id, read.gap),
     plans: plan ? { ...s.plans, [id]: plan } : s.plans,
     turnWork: { ...stampReplayWork(read.work, thread), ...s.turnWork }
@@ -136,11 +138,20 @@ async function readHistory(set: StoreSet, id: string, merge: Merge, opts?: { all
   }
 }
 
+const joinReopened =
+  (id: string): Merge =>
+  (s, read) => {
+    const prev = s.threads[id] ?? []
+    const first = prev.find((it) => !isLiveOnly(it))
+    if (!first || !beganMidTurn(first) || s.historyGap[id] || !turnRunning(s, id)) return undefined
+    return joinMidTurn(prev, read.items)
+  }
+
 async function seedHistory(set: StoreSet, get: StoreGet, id: string): Promise<void> {
   set((s) => ({ threads: { ...s.threads, [id]: s.threads[id] ?? [] }, historyState: without(s.historyState, id) }))
   await readHistory(set, id, (s, read) => {
     const prev = s.threads[id] ?? []
-    return prev.some((it) => !isLiveOnly(it)) ? undefined : [...read.items, ...prev]
+    return prev.some((it) => !isLiveOnly(it)) ? joinReopened(id)(s, read) : [...read.items, ...prev]
   })
   await refreshSubAgents(set, get, id)
 }
@@ -160,7 +171,7 @@ const mergeReload =
   (id: string): Merge =>
   (s, read) => {
     if (s.unsending[id]) return undefined
-    if (turnRunning(s, id)) return mergeEarlier(id)(s, read)
+    if (turnRunning(s, id)) return joinReopened(id)(s, read) ?? mergeEarlier(id)(s, read)
     const prev = s.threads[id] ?? []
     if (read.items.length === 0 && prev.some((it) => TRANSCRIPT_ROLES.has(it.role))) return undefined
     return reconcile(prev, read.items)

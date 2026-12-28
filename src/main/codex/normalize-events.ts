@@ -48,6 +48,11 @@ export function noticeText(n: ServerNotification): string | undefined {
   }
 }
 
+export function reconnectEvents(sessionId: string, n: ServerNotification): AgentEvent[] {
+  const [, attempt, maxRetries] = (n.method === 'error' && n.params.willRetry && /(\d+)\/(\d+)$/.exec(n.params.error.message)) || []
+  return attempt ? [{ type: 'api.retry', sessionId, attempt: Number(attempt), maxRetries: Number(maxRetries), delayMs: 0 }] : []
+}
+
 export function planSteps(plan: TurnPlanStep[]): PlanStep[] {
   return plan.flatMap((step, index) => {
     const status: PlanStep['status'] | undefined = PLAN_STATUS[step.status]

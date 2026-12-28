@@ -14,7 +14,8 @@ export function tellSenderDeclined(deps: InboundDeclineDeps, recipientId: string
   if (recipient) {
     deps.ports.chatStore.appendMessage(recipientId, msg.fromId, {
       fromTitle: recipient.title,
-      text: `${recipient.title} declined your message — “${msg.text.trim()}”`
+      text: `${recipient.title} declined your message — “${msg.text.trim()}”`,
+      auto: true
     })
   }
   deps.emit({ type: 'message.declined', sessionId: msg.fromId, sendId: msg.sendId })

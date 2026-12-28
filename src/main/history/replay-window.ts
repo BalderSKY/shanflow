@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { existsSync } from 'fs'
+import { accessSync, constants } from 'fs'
 import type { HistoryItem, HistoryPage } from '@shared/protocol'
-import { MAX_READ_BYTES, bufferFrames, dedupeFrames, readTrailingBytes, transcriptPath, warmChain, type TrailingBytes } from '../transcript'
+import { MAX_READ_BYTES, bufferFrames, conversationGone, dedupeFrames, readTrailingBytes, transcriptPath, warmChain, type TrailingBytes } from '../transcript'
 import { loadRewindRoots } from '../transcript/rewind-sidecar'
 import { collectSteps, runYielding } from '../transcript/stream'
 import { loadPlanDecisions } from '../transcript/plan-decision-sidecar'
@@ -14,6 +14,7 @@ const hlog = logger('history')
 
 export const REPLAY_READ_CEILING_BYTES = 64 * 1024 * 1024
 const TAIL_READ_BYTES = 256 * 1024
+const WHOLE_READ_BYTES = 512 * 1024 * 1024
 
 export interface ReplayWindowOpts extends ParseHistoryOpts {
   startBytes?: number
@@ -61,7 +62,8 @@ export async function getHistory(
   opts: HistoryReadOpts = {}
 ): Promise<HistoryPage> {
   const file = transcriptPath(projectPath, agentSessionId)
-  if (!existsSync(file)) return { items: [], missing: true }
+  if (conversationGone(projectPath, agentSessionId)) return { items: [], missing: true }
+  accessSync(file, constants.R_OK)
 
   const deadRoots = loadRewindRoots(agentSessionId)
   if (deadRoots.length) void warmChain(file)
@@ -74,7 +76,7 @@ export async function getHistory(
       deadRoots,
       planDecisions: loadPlanDecisions(agentSessionId),
       cwd: projectPath,
-      ...(opts.all ? { startBytes: Number.POSITIVE_INFINITY, maxItems: Number.POSITIVE_INFINITY } : {}),
+      ...(opts.all ? { startBytes: WHOLE_READ_BYTES, maxItems: Number.POSITIVE_INFINITY } : {}),
       ...(opts.tail ? { startBytes: TAIL_READ_BYTES, ceilingBytes: MAX_READ_BYTES, enough: holdsPrompt } : {})
     })
     if (!opts.tail && (page.truncatedBytes || page.droppedItems)) {

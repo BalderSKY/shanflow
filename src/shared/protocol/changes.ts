@@ -20,6 +20,7 @@ export interface FileChange {
   binary?: boolean
   sizeDelta?: number
   truncated?: boolean
+  unreadable?: boolean
   hunks: DiffLine[]
 }
 
@@ -28,6 +29,7 @@ export interface ChangesSummary {
   additions: number
   deletions: number
   isGit: boolean
+  unreadable?: boolean
 }
 
 export interface BranchInfo {

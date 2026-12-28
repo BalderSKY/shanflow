@@ -1,12 +1,10 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { basename, dirname } from 'path'
 import type { BranchChanges, ChangesSummary, ChangeType, DiffIgnore, FileChange } from '@shared/protocol'
 import { git, clog, isGitRepo } from './git-exec'
-import { classifyStatus, DIFF, isBinaryDiff, OMITTED, parseUnifiedDiff } from './diff-parse'
+import { classifyStatus, DIFF, fileChangeOf, MAX_DIFFED_FILES, OMITTED } from './diff-parse'
 import { binarySizeDelta, diffIgnoreFlags, fileDiff } from './file-size'
 
 const DIFF_CONCURRENCY = 8
-const MAX_DIFFED_FILES = 200
 const APP_WORKTREES = '.claude/worktrees/'
 
 interface ChangeEntry {
@@ -61,21 +59,13 @@ async function summarize(
         (diffed++ < MAX_DIFFED_FILES
           ? await fileDiff(cwd, entry.path, entry.untracked, { base, oldPath: entry.oldPath, ignore })
           : null)
-      const { hunks, additions, deletions, truncated } =
-        raw === null ? { hunks: [OMITTED], additions: 0, deletions: 0, truncated: false } : parseUnifiedDiff(raw)
-      const binary = raw !== null && isBinaryDiff(raw)
+      const known = raw === null || entry.changeType === 'A' ? (raw ?? '') : raw
+      const file = fileChangeOf(entry.path, entry.changeType, known, entry.oldPath)
       files[i] = {
-        path: entry.path,
-        fileName: basename(entry.path),
-        dir: dirname(entry.path) === '.' ? '' : dirname(entry.path) + '/',
-        changeType: entry.changeType,
+        ...file,
         ...(entry.conflicted ? { conflicted: true } : {}),
-        ...(entry.oldPath ? { oldPath: entry.oldPath } : {}),
-        additions,
-        deletions,
-        ...(binary ? { binary: true, sizeDelta: await binarySizeDelta(cwd, entry, base) } : {}),
-        ...(truncated ? { truncated: true } : {}),
-        hunks
+        ...(raw === null ? { hunks: [OMITTED] } : {}),
+        ...(file.binary ? { sizeDelta: await binarySizeDelta(cwd, entry, base) } : {})
       }
     }
   }
@@ -150,7 +140,7 @@ async function scanChanges(cwd: string, ignore: DiffIgnore): Promise<ChangesSumm
     }))
   } catch (e) {
     clog.warn(`git status failed in ${cwd}: ${e instanceof Error ? e.message : e}`)
-    return { files: [], additions: 0, deletions: 0, isGit: true }
+    return { files: [], additions: 0, deletions: 0, isGit: true, unreadable: true }
   }
   return summarize(cwd, entries, entries.some((e) => !e.untracked) ? 'HEAD' : undefined, ignore)
 }
@@ -196,6 +186,6 @@ export async function getBranchChanges(
     return { summary, base, mergeBase }
   } catch (e) {
     clog.warn(`getBranchChanges failed in ${cwd} vs ${base}: ${e instanceof Error ? e.message : e}`)
-    return { summary: empty, base, mergeBase, reason: 'no-merge-base' }
+    return { summary: { ...empty, unreadable: true }, base, mergeBase }
   }
 }

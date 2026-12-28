@@ -2,11 +2,12 @@
 import { createPortal } from 'react-dom'
 import { useStore } from '../../store'
 import { turnRunning } from '../../store/session-status'
-import type { PermissionMode } from '@shared/protocol'
+import { capsOf } from '@shared/engines'
+import type { AgentEngine, PermissionMode } from '@shared/protocol'
 import { Shield, ShieldOff, Check, Lock } from '../icons'
 import { ModelEffortPills } from './ModelEffortPills'
-import { pillEngine } from './engine-models'
-import { NEXT_TURN, appliesNextTurn, modesFor, reviewLockTeach, shownMode } from './mode-options'
+import { pillEngine, pillMode } from './engine-models'
+import { NEXT_TURN, appliesNextTurn, currentMode, modesFor, noWayBack } from './mode-options'
 import { networkTitleSuffix, shownNetwork } from './network-options'
 import { useDropdown } from './useDropdown'
 import { useOptionCascade } from './useOptionCascade'
@@ -17,17 +18,18 @@ import { useT } from '../../i18n'
 
 const log = trace('composer')
 
-function ReadOnlyPill() {
+function ReviewPill({ engine }: { engine: AgentEngine }) {
   const t = useT()
+  const readOnly = capsOf(engine).keepsReadOnly
   return (
     <button
       type="button"
       className="pill locked"
       aria-disabled="true"
-      data-tip={reviewLockTeach()}
+      data-tip={t(readOnly ? 'composer.mode.reviewLock' : 'thread.start.reviewCanEdit')}
     >
       <Lock />
-      {t('composer.mode.readOnly')}
+      {t(readOnly ? 'composer.mode.readOnly' : 'composer.mode.default.short')}
     </button>
   )
 }
@@ -41,21 +43,23 @@ export function ControlPills({
 }) {
   const t = useT()
   const engine = useStore(pillEngine)
-  const storedMode = useStore((s) => s.effectiveOptions(s.activeId).permissionMode)
+  const storedMode = useStore(pillMode)
   const running = useStore((s) => turnRunning(s, s.activeId))
   const review = useStore((s) => s.sessions.find((x) => x.id === s.activeId)?.readOnly === 'review')
   const network = useStore(shownNetwork)
-  const mode = shownMode(engine, storedMode)
+  const current = currentMode(engine, storedMode)
+  const mode = current.value
+  const lost = noWayBack(t, engine, storedMode)
   const modes = modesFor(engine)
   const { setOption, scope } = useOptionCascade()
 
   const setMode = (permissionMode: PermissionMode) => {
+    setPillMenu(() => null)
+    if (permissionMode === mode) return
     log('permission-mode', { value: permissionMode, scope: scope() })
     setOption({ permissionMode })
-    setPillMenu(() => null)
   }
 
-  const current = modes.find((m) => m.value === mode) ?? modes.find((m) => m.value === 'default')!
   const allNext = running && modes.every((m) => m.value === mode || appliesNextTurn(engine, mode, m.value))
   const { triggerRef: permRef, style: permStyle } = useDropdown(pillMenu === 'perm', 380)
   const { menuRef, onKeyDown, onTrigger } = usePillMenu(pillMenu === 'perm' && !!permStyle, () => setPillMenu(() => null))
@@ -64,7 +68,7 @@ export function ControlPills({
     return (
       <>
         <ModelEffortPills pillMenu={pillMenu} setPillMenu={setPillMenu} />
-        <ReadOnlyPill />
+        <ReviewPill engine={engine} />
       </>
     )
 
@@ -126,6 +130,7 @@ export function ControlPills({
                   </button>
                 )
               })}
+              {lost && <div className="perm-foot">{lost}</div>}
               {allNext && (
                 <>
                   <div className="dropdown-sep" />

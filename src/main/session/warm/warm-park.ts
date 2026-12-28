@@ -23,6 +23,7 @@ export interface WarmParkHost {
   isRunning(sessionId: string): boolean
   clearTurnCtx(sessionId: string): void
   notifyWarmth(): void
+  folderGone?(sessionId: string): boolean
 }
 
 export interface WarmTurnStarter {
@@ -46,7 +47,7 @@ export class WarmParkManager {
   ) {
     const turns: AutoCompactHost = { isRunning: (id) => host.isRunning(id), runTurn: (...a) => this.runTurn(...a) }
     this.scheduler = new IdleAutoCompactScheduler(ports, config, turns, {
-      isParked: (id) => this.parked.has(id) && !this.onOldLogin(id),
+      isParked: (id) => this.parked.has(id) && !this.onOldLogin(id) && !host.folderGone?.(id),
       warmAt: (id) => this.traces.get(id)?.lastWarm?.at,
       compactionBurnReason: (id) => this.predictor.compactionBurnReason(id)
     })

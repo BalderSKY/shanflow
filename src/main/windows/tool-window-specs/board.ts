@@ -12,6 +12,8 @@ export const boardWindowSpec: ToolWindowSpec = {
     'boardGet',
     'boardHistory',
     'boardApply',
+    'boardImages',
+    'readImageFile',
     'boardOutputs',
     'boardNamed',
     'showBoardOutput',

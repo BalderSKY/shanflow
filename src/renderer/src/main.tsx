@@ -19,6 +19,7 @@ import { bindUsageWatch } from './store/usage-watch'
 import { bindSideSlot } from './store/side-slot'
 import { bindWebLinkCopy } from './components/thread/prose/webCopy'
 import { bindCodexWatch } from './store/codex-watch'
+import { openDrafts } from './store/saved-drafts'
 import '@fontsource-variable/instrument-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './index.css'
@@ -26,7 +27,7 @@ import './fileviewer/fileviewer.css'
 import './review/review.css'
 import './review/reader/reader.css'
 
-await initI18n()
+await Promise.all([initI18n(), openDrafts(useStore)])
 ;(window as unknown as { store: typeof useStore }).store = useStore
 bindKeepAwake(useStore)
 bindShownSession(useStore)

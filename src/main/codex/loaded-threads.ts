@@ -5,6 +5,8 @@ export class LoadedThreads {
   private readonly loaded = new Map<string, number>()
   private readonly bareLoads = new Map<string, number>()
   private readonly shapes = new Map<string, string | undefined>()
+  private readonly untold = new Set<string>()
+  private readonly told = new Set<string>()
 
   public has(threadId: string, generation: number): boolean {
     return this.loaded.get(threadId) === generation
@@ -32,6 +34,15 @@ export class LoadedThreads {
     this.loaded.delete(threadId)
     this.bareLoads.delete(threadId)
     this.shapes.delete(threadId)
+  }
+
+  public withoutProject(threadId: string): void {
+    if (!this.told.has(threadId)) this.untold.add(threadId)
+  }
+
+  public takeUntold(threadId: string): boolean {
+    this.told.add(threadId)
+    return this.untold.delete(threadId)
   }
 
   public clear(): void {

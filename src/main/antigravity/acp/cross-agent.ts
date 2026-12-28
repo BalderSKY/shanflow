@@ -41,7 +41,7 @@ export class AcpCrossAgents implements CrossAgentRunner {
     const run = new CrossRun(spec, sink, this.deps.profile.toolNames, this.deps.where.home)
     try {
       const settings = { model: agyWireModel(spec.model), thoughtLevel: agyThoughtLevel(spec.effort) }
-      return await this.shots.prompt({ cwd: spec.cwd, dirs: [], settings, mode: spec.writes ? 'acceptEdits' : 'plan' }, spec.signal, async (wire) => {
+      return await this.shots.prompt({ cwd: spec.cwd, dirs: [], settings }, spec.signal, async (wire) => {
         wire.listen({ update: (u) => run.update(u), request: (req) => run.request(req) })
         const { blocks } = promptBlocks({ text: spec.prompt, images: [], carry: spec.writes ? writingFrame(spec.bypass) : AGY_CROSS_AGENT_FRAME, takesImages: false })
         return run.answered(await sendPrompt(wire, blocks, spec.signal))
@@ -159,7 +159,9 @@ class CrossRun {
     const call = payloadOf(this.calls.get(req.toolCall.toolCallId), req.toolCall)
     const allowed = this.fence.allows(call)
     if (!allowed) {
-      this.refused = call.title || 'a tool'
+      const path = this.fence.pathOf(call)
+      const title = call.title || 'a tool'
+      this.refused = title.includes(path) ? `"${title}"` : `"${title}" (${path})`
       this.route(this.acc.denied(req.toolCall, 'Denied'))
       this.refusedAt = this.messages.length
     }
@@ -168,7 +170,7 @@ class CrossRun {
 
   private noReply(): string {
     if (!this.refused) return 'It ended without a reply.'
-    return `It ended without a reply: it asked for "${this.refused}", which a ${this.spec.writes ? 'writing' : 'read-only'} sub-agent can't do, and Antigravity stops its run when a tool is turned down.`
+    return `It ended without a reply: it asked for ${this.refused}, which this sub-agent can't do, and Antigravity stops its run when a tool is turned down.`
   }
 
   private usage(): CrossAgentOutcome['usage'] {

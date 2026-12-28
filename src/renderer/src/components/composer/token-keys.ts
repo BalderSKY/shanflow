@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { KeyboardEvent } from 'react'
 
-const isToken = (n: Node | null | undefined): n is HTMLElement =>
+export const isToken = (n: Node | null | undefined): n is HTMLElement =>
   n instanceof HTMLElement && n.contentEditable === 'false'
 
 function selectedToken(r: Range): HTMLElement | null {
@@ -22,36 +22,33 @@ function tokenBeside(r: Range, back: boolean): HTMLElement | null {
   return isToken(n) ? n : null
 }
 
-function place(sel: Selection, make: (r: Range) => void): void {
+export function place(sel: Selection, make: (r: Range) => void): void {
   const r = document.createRange()
   make(r)
   sel.removeAllRanges()
   sel.addRange(r)
 }
 
-export function tokenKey(e: KeyboardEvent<HTMLElement>, el: HTMLElement, removed: () => void): boolean {
-  if (!['ArrowLeft', 'ArrowRight', 'Backspace', 'Delete'].includes(e.key)) return false
+export function tokenKey(e: KeyboardEvent<HTMLElement>, el: HTMLElement): boolean {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return false
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false
   const sel = window.getSelection()
   if (!sel?.rangeCount || !el.contains(sel.getRangeAt(0).startContainer)) return false
-  if (!step(e.key, sel, removed)) return false
+  if (!step(e.key === 'ArrowLeft', sel)) return false
   e.preventDefault()
   return true
 }
 
-function step(key: string, sel: Selection, removed: () => void): boolean {
+function step(back: boolean, sel: Selection): boolean {
   const r = sel.getRangeAt(0)
-  const back = key === 'ArrowLeft'
   const tok = selectedToken(r)
-  if (tok && (key === 'Backspace' || key === 'Delete')) {
-    place(sel, (n) => n.setStartBefore(tok))
-    tok.remove()
-    removed()
-    return true
-  }
-  const arrow = back || key === 'ArrowRight'
-  if (tok && arrow) place(sel, (n) => (back ? n.setStartBefore(tok) : n.setStartAfter(tok)))
-  const beside = !tok && arrow && r.collapsed ? tokenBeside(r, back) : null
+  if (tok) place(sel, (n) => (back ? n.setStartBefore(tok) : n.setStartAfter(tok)))
+  const beside = !tok && r.collapsed ? tokenBeside(r, back) : null
   if (beside) place(sel, (n) => n.selectNode(beside))
-  return !!(tok && arrow) || !!beside
+  return !!(tok ?? beside)
+}
+
+export function deleteSelectedTokens(el: HTMLElement): void {
+  const r = window.getSelection()!.getRangeAt(0)
+  if ([...el.querySelectorAll('*')].some((n) => isToken(n) && r.intersectsNode(n))) document.execCommand('delete')
 }

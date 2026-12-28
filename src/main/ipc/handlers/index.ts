@@ -10,6 +10,7 @@ import { workspaceHandlers } from './workspaces'
 import { attachmentHandlers } from './attachments'
 import { turnHandlers } from './turns'
 import { permissionHandlers } from './permissions'
+import { conversationLimitHandlers } from './conversation-limits'
 import { messagingHandlers } from './messaging'
 import { nestingHandlers } from './nesting'
 import { composerHandlers } from './composer'
@@ -40,6 +41,7 @@ import { menuHandlers } from './menu'
 import { toolWindowHandlers } from './tool-windows'
 import { tasksWindowHandlers } from './tasks-window'
 import { boardHandlers } from './board'
+import { sessionMapHandlers } from './session-map'
 import { requestHandlers } from './requests'
 
 export {
@@ -53,6 +55,7 @@ export {
   attachmentHandlers,
   turnHandlers,
   permissionHandlers,
+  conversationLimitHandlers,
   messagingHandlers,
   nestingHandlers,
   composerHandlers,
@@ -83,6 +86,7 @@ export {
   toolWindowHandlers,
   tasksWindowHandlers,
   boardHandlers,
+  sessionMapHandlers,
   requestHandlers
 }
 
@@ -97,6 +101,7 @@ export const HANDLER_FACTORIES: ((ctx: HandlerContext) => Partial<HandlerMap>)[]
   attachmentHandlers,
   turnHandlers,
   permissionHandlers,
+  conversationLimitHandlers,
   messagingHandlers,
   nestingHandlers,
   composerHandlers,
@@ -127,6 +132,7 @@ export const HANDLER_FACTORIES: ((ctx: HandlerContext) => Partial<HandlerMap>)[]
   toolWindowHandlers,
   tasksWindowHandlers,
   boardHandlers,
+  sessionMapHandlers,
   requestHandlers
 ]
 
@@ -142,6 +148,7 @@ export function allHandlers(ctx: HandlerContext): HandlerMap {
     ...attachmentHandlers(ctx),
     ...turnHandlers(ctx),
     ...permissionHandlers(ctx),
+    ...conversationLimitHandlers(ctx),
     ...messagingHandlers(ctx),
     ...nestingHandlers(ctx),
     ...composerHandlers(ctx),
@@ -172,6 +179,7 @@ export function allHandlers(ctx: HandlerContext): HandlerMap {
     ...toolWindowHandlers(ctx),
     ...tasksWindowHandlers(ctx),
     ...boardHandlers(ctx),
+    ...sessionMapHandlers(ctx),
     ...requestHandlers(ctx)
   }
 }

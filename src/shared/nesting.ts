@@ -12,7 +12,8 @@ import {
   type StartFolder,
   type StartRecord
 } from './protocol'
-import { ENGINE_NAME, ENGINE_NAMES_RE, engineByName } from './engines'
+import { capsOf, ENGINE_NAME, ENGINE_NAMES_RE, engineByName } from './engines'
+import { modeName, type ModeName } from './modes'
 
 export const MAX_START_TASKS = 5
 export const GIST_MAX_CHARS = 1200
@@ -41,16 +42,18 @@ export function startTitle(raw: string, index: number): string {
   return t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX - 1).trimEnd()}…` : t
 }
 
-const MODE_WORD: Record<PermissionMode, string> = {
+const MODE_WORD: Record<ModeName, string> = {
   default: 'ask',
+  askEdits: 'ask before edits',
   acceptEdits: 'accept edits',
   plan: 'plan',
   auto: 'auto',
   bypass: 'bypass'
 }
 
-export function accessWord(kind: NestKind, mode: PermissionMode): string {
-  return kind === 'review' ? 'read-only' : MODE_WORD[mode]
+export function accessWord(kind: NestKind, mode: PermissionMode, engine: AgentEngine): string {
+  if (kind !== 'review') return MODE_WORD[modeName(engine, mode)]
+  return capsOf(engine).keepsReadOnly ? 'read-only' : 'Ask'
 }
 
 const BRANCH_CHARS = /^[A-Za-z0-9._/-]{1,200}$/

@@ -2,7 +2,7 @@
 import { randomUUID } from 'crypto'
 import { asAgentSessionId, sessionRoot, type AgentEngine, type AgentEvent } from '@shared/protocol'
 import { sessionEngine } from '@shared/engines'
-import type { AgentReport, AppToolServer, ModeInEffect, Ports, RunCallbacks, SubAgentCallbacks, TurnCompleteInfo } from '../../ports'
+import type { AgentReport, AppToolServer, CommandsEnded, ModeInEffect, Ports, RunCallbacks, SubAgentCallbacks, TurnCompleteInfo } from '../../ports'
 import { buildTaskNotification } from '../../transcript'
 import type { CompactionWindowResolver } from '../compact/compaction-window'
 import type { RunRegistry } from '../run-registry'
@@ -45,6 +45,7 @@ export interface RunCallbackParts {
   workflows?: Pick<EngineWorkflows, 'start' | 'noteCard'> | undefined
   crossAgents?: Pick<CrossAgents, 'start' | 'noteCard'> | undefined
   wake?: CrossAgentHost['wake'] | undefined
+  commandsEnded?: ((sessionId: string, ...ended: Parameters<CommandsEnded>) => void) | undefined
 }
 
 export class RunCallbackFactory {
@@ -164,6 +165,7 @@ export class RunCallbackFactory {
     const { sessionStore, subagents, transcripts } = this.ports
     return {
       backgroundAgents: { report: (r) => this.agentReported(sessionId, r), ended: () => this.seams.events.publish('backgroundAgentsEnded', sessionId) },
+      onCommandsEnded: (ends) => this.parts.commandsEnded?.(sessionId, ends),
       onSubAgentMessage: (raw) => {
         const s = sessionStore.getSession(sessionId)
         if (s?.agentSessionId) subagents.record(s.agentSessionId, raw)

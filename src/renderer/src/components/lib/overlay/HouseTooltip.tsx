@@ -11,6 +11,7 @@ interface Shown {
   el: HTMLElement
   name: string
   key: string | undefined
+  more: string | undefined
 }
 
 const anchorOf = (t: EventTarget | null): HTMLElement | null =>
@@ -34,7 +35,7 @@ export function HouseTooltip(): React.JSX.Element | null {
       open = true
       anchor = el
       dropped.observe(el, { attributes: true, attributeFilter: ['data-tip'] })
-      setShown({ el, name: el.dataset.tip, key: el.dataset.key })
+      setShown({ el, name: el.dataset.tip, key: el.dataset.key, more: el.dataset.tipMore })
     }
     const hide = (): void => {
       clearTimeout(timer)
@@ -109,6 +110,7 @@ export function HouseTooltip(): React.JSX.Element | null {
     <div ref={ref} className={shown.key ? 'tip' : 'tip bare'} role="tooltip">
       {shown.name}
       {shown.key && <kbd>{shown.key}</kbd>}
+      {shown.more && <small>{shown.more}</small>}
     </div>,
     document.body
   )

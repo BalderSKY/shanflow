@@ -3,10 +3,13 @@ import { resolve } from 'node:path'
 import type { AcpPayload } from './acp-step'
 import type { AgyProfile } from './agy-profile'
 import { writerPath } from '../../allowed-root'
-import { ReadFence, localPath } from './read-fence'
+import { localPath } from '../folder-paths'
+import { ReadFence } from './read-fence'
 import { kindOf, mcpRefOf, PATH_KEYS, toolRefOf } from './tool-map'
 
 const DELEGATION = new Set(['run_workflow', 'invoke_subagent', 'swarm', 'define_subagent', 'send_message'])
+const CURLY_QUOTES = /[\u2018-\u201f]/
+const hasSpecials = (line: string): boolean => /[;&|<>$`\\\r\n%]/.test(line) || (process.platform === 'win32' && CURLY_QUOTES.test(line))
 const BRANCH = /^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/
 
 export class WriteFence extends ReadFence {
@@ -19,7 +22,7 @@ export class WriteFence extends ReadFence {
     const kind = kindOf(call, this.toolNames)
     const raw = (call.rawInput ?? {}) as Record<string, unknown>
     const cwd = raw.Cwd ?? raw.cwd ?? raw.working_directory ?? '.'
-    if (typeof cwd !== 'string' || !writerPath(this.cwd, localPath(cwd))) return false
+    if (typeof cwd !== 'string' || !writerPath(this.cwd, localPath(cwd), this.cwd, this.bypass)) return false
     if (kind !== 'edit') return super.allows(call)
     const from = resolve(this.cwd, localPath(cwd))
     const paths = [
@@ -27,7 +30,7 @@ export class WriteFence extends ReadFence {
       ...call.locations.map((l) => l.path),
       ...call.content.flatMap((c) => c.type === 'diff' ? [c.path] : [])
     ]
-    return paths.length > 0 && paths.every((p) => typeof p === 'string' && writerPath(this.cwd, localPath(p), from))
+    return paths.length > 0 && paths.every((p) => typeof p === 'string' && writerPath(this.cwd, localPath(p), from, this.bypass))
   }
 
   protected override command(call: AcpPayload, cwd: string): boolean {
@@ -37,7 +40,7 @@ export class WriteFence extends ReadFence {
   }
 
   private git(line: string, cwd: string): boolean {
-    if (/[;&|<>$`\\\r\n%]/.test(line)) return false
+    if (hasSpecials(line)) return false
     const [git, cmd, ...args] = line.split(/\s+/)
     if (git !== 'git') return false
     if (cmd === 'switch' || cmd === 'checkout') return args.length === 2 && args[0] === (cmd === 'switch' ? '-c' : '-b') && BRANCH.test(args[1]!)

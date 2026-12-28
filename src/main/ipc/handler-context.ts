@@ -34,7 +34,8 @@ import type {
   ExternalEnginePort,
   BrowserPort,
   ChromeExtension,
-  ComputerDesktop
+  ComputerDesktop,
+  ConversationLimitsService
 } from '../ports'
 import type { TerminalManager } from '../terminal/terminal-manager'
 import type { PtyCommand } from '../ports'
@@ -48,6 +49,7 @@ import type { LocalHistoryCapture } from '../history/local-history'
 import type { QuitGate } from '../boot/app-lifecycle'
 import type { ScheduleService } from '../schedule/schedule-service'
 import type { BoardService } from '../board/board-service'
+import type { SessionMapService } from '../session-map/session-map-service'
 import type { RequestWiring } from '../boot/request-wiring'
 import type { ShownSession } from '../windows/shown-session'
 import type { ToolWindowRegistry } from '../windows/tool-windows'
@@ -69,7 +71,12 @@ export type HandlerMap = {
 
 export type HandlersFor<K extends CommandName> = Pick<HandlerMap, K>
 
-export interface HandlerContext {
+interface ProjectTools {
+  board: Pick<BoardService, 'get' | 'history' | 'images' | 'apply'>
+  sessionMap: Pick<SessionMapService, 'open' | 'counts' | 'apply' | 'undo' | 'messages' | 'saveView'>
+}
+
+export interface HandlerContext extends ProjectTools {
   manager: SessionManager
   sessionStore: SessionStore
   projectStore: ProjectStore
@@ -78,11 +85,11 @@ export interface HandlerContext {
   workspacesChanged?: () => void
   groupStore: GroupStore
   settingsStore: SettingsStore
+  conversationLimits: ConversationLimitsService
   staging: StagingService
   terminalManager: TerminalManager
   smartRuns: SmartRunManager
   schedules: ScheduleIpc
-  board: Pick<BoardService, 'get' | 'history' | 'apply'>
   changes: Pick<ChangesService, 'listBranches' | 'commitsNamed'>
   requests: Omit<RequestWiring, 'tap'>
   shownSession: ShownSession

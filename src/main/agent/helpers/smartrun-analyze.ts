@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { query, type McpSdkServerConfigWithInstance, type PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import type { McpSdkServerConfigWithInstance, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { tmpdir } from 'os'
 import type { SmartRunAnswerOption } from '@shared/protocol'
 import type { HelperRun } from '../../ports/provider-port'
 import { resolveClaudeBinary, sdkSpawnEnv } from '../env'
+import { startClaude } from '../start-claude'
 import { logger } from '../../platform/logger'
 import { resultIndicatesFailure, type SdkMessage, type SdkResultFrame } from '../messages'
 import {
@@ -95,7 +96,7 @@ async function runHelperQuery(q: HelperQuery): Promise<HelperReply | null> {
   else q.signal?.addEventListener('abort', () => abort.abort(), { once: true })
   const gate = q.onDelta ? new FenceGate(q.onDelta) : null
   try {
-    const handle = query({
+    const handle = await startClaude({
       prompt: q.prompt,
       options: {
         cwd: q.projectPath ?? tmpdir(),

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { AgyTerminalRun, AsideError, AsideQuestion, EngineAuth, EngineRecheck, ExternalEngine, SupportedModel, UnstoppedTask } from '@shared/protocol'
+import type { AgyTerminalRun, AsideError, AsideQuestion, EngineAuth, EngineRecheck, ExternalEngine, SupportedModel, TaskOutputTail, UnstoppedTask } from '@shared/protocol'
 import type { AsideAnswer } from './agent-run'
 import type { AsideStream } from './aside-fork'
 import type { CarriedConversation } from './engine-carry'
@@ -20,6 +20,7 @@ export interface ExternalEnginePort {
   readonly carryBytes?: number | undefined
   signInCommand?(run?: AgyTerminalRun): PtyCommand | undefined
   driveSignInTerminal?(run: AgyTerminalRun, term: SignInTerminal): void
+  runsOwnCommands?(folders: readonly string[]): Promise<boolean>
   readonly limitFeed?: EngineLimitFeed | undefined
   readonly sessionRemote?: SessionRemotePort | undefined
   preWarm?(facts: WarmFacts): void
@@ -27,6 +28,7 @@ export interface ExternalEnginePort {
   dispose(): Promise<void> | undefined
   backgroundAgents?(sessionId?: string): number
   endBackgroundAgents?(sessionId: string): Promise<void>
+  backgroundCommandOutput?(sessionId: string, taskId: string): TaskOutputTail | undefined
   stopBackgroundCommand?(sessionId: string, taskId: string, endAll?: boolean): Promise<UnstoppedTask | undefined> | boolean
 }
 

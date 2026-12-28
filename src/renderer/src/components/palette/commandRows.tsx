@@ -7,8 +7,9 @@ import type { PaletteScope } from '../../store/slices/shell'
 import type { RosterGlyph } from '../lib/presence'
 import { stepZoom } from '../../fontScale'
 import { activateRail, type RailTarget } from '../../rail'
-import { DetailsGlyph, FilesGlyph, Fork, GlobeGlyph, SquareKanban, TerminalToolGlyph } from '../icons'
+import { DetailsGlyph, FilesGlyph, Fork, GlobeGlyph, SessionMapIcon, SquareKanban, TerminalToolGlyph } from '../icons'
 import { openBoardPanel } from '../board/BoardMoreRow'
+import { openSessionMapPanel } from '../session-map/SessionMapMoreRow'
 import { chordLabel } from '../lib/chords'
 import { openRecent } from '../titlebar/recent-roster'
 import { inListedWorktree } from '../../store/session-sort'
@@ -16,7 +17,7 @@ import { contextReadout } from '../titlebar/context-readout'
 import { sessionEngineOf } from '../../store/context-window'
 import { remoteOffered } from '../../store/remote-status'
 import { turnRunning } from '../../store/session-status'
-import { moveHeld, moveHeldBy, moveHeldTip, turnHolds } from '../../store/worktree-move'
+import { moveHeld, moveHeldTip, moveHold, turnHolds } from '../../store/worktree-move'
 import { forkEngines } from '../worktree/fork-engines'
 import { lastSession, renameActive } from '../../session-nav'
 import { stepPlace } from '../../place-nav'
@@ -129,13 +130,13 @@ export function hereActions(s: AppState): Row[] {
 
 function moveToWorktreeRow(s: AppState, session: Session): Row {
   const t = getT()
-  const held = moveHeldBy(s, session.projectId)
+  const held = moveHold(s, session.id)
   const r = row('move-worktree', t('chrome.palette.moveToWorktree'), () => s.startMoveToWorktree(session.id), {
     icon: 'branch',
-    also: held ? moveHeld().toLowerCase() : undefined,
+    also: held && moveHeld(held).toLowerCase(),
     words: ['worktree', 'isolate', 'branch']
   })
-  return held ? { ...r, held: true, tip: moveHeldTip(held, session.id) } : r
+  return held ? { ...r, held: true, tip: moveHeldTip(held) } : r
 }
 
 function forkToWorktreeRow(s: AppState, session: Session): Row {
@@ -146,7 +147,7 @@ function forkToWorktreeRow(s: AppState, session: Session): Row {
     also: held ? moveHeld().toLowerCase() : undefined,
     words: ['worktree', 'isolate', 'branch', 'copy']
   })
-  return held ? { ...r, held, tip: moveHeldTip(session, session.id) } : r
+  return held ? { ...r, held, tip: moveHeldTip() } : r
 }
 
 const rail = (s: AppState, id: RailTarget, label: string, icon: React.ReactNode): Row =>
@@ -182,10 +183,11 @@ function panelRows(s: AppState): Row[] {
     command('terminalBottom', t('chrome.palette.terminalBottom'), () => s.placeTerminal('bottom'), { icon: <TerminalToolGlyph />, words: ['panel', 'under'] }),
     rail(s, 'tasks', t('chrome.palette.backgroundTasks'), null),
     command('board', t('board.palette.open'), openBoardPanel, { icon: <SquareKanban />, words: ['kanban', 'tracking', 'items'] }),
+    command('sessionMap', t('session-map.palette.open'), openSessionMapPanel, { icon: <SessionMapIcon />, words: ['guidelines', 'dispatcher', 'who messages whom'] }),
     command('workflow', t('chrome.palette.workflow'), () => openWorkflow(s, s.activeId!)),
     command('sidePanel', t('chrome.palette.sidePanel'), () => s.pressSideToggle(), { words: ['show', 'hide'] }),
     command('asides', t('chrome.palette.sideChats'), () => s.toggleAsides(), { words: ['side questions'] }),
-    command('messages', t('chrome.palette.messages'), () => s.setMsgList(true), { words: ['conversations'] })
+    command('messages', t('chrome.palette.messages'), () => s.openMessages(), { words: ['conversations'] })
   ]
 }
 

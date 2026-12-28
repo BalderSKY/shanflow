@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-export { claudeConfigDir, encodeProjectDir, movedInOnePass, projectsRoot, projectTranscriptsDir, transcriptDir, transcriptPath } from './location'
+export { claudeConfigDir, conversationGone, encodeProjectDir, movedInOnePass, projectsRoot, projectTranscriptsDir, transcriptDir, transcriptPath } from './location'
 export { chainFrames, warmChain, type ChainFrame } from './chain-index'
 export {
   MAX_READ_BYTES,
@@ -66,7 +66,7 @@ export {
   type TaskMap
 } from './task-plan'
 export { applyPlanUpdate, planItems, shownPlans, stoppedSteps, stopPlanItem, MAX_PLAN_STEPS, type PlanUpdate } from './plan-update'
-export { buildTaskNotification, buildWorkflowNotification, isTaskNotification, wakeTask, wakeTasksFromText, type AgentEnd, type WorkflowEnd } from './wake'
+export { buildCommandNotification, buildTaskNotification, buildWorkflowNotification, commandSummary, isTaskNotification, wakeTask, wakeTasksFromText, type AgentEnd, type WorkflowEnd } from './wake'
 export { capScript, parseWorkflowMeta } from './workflow-meta'
 export { imageDataUrls } from './image-blocks'
 export { carryBudget, cutBeforePrompt, parseCarryFrame, renderCarry, type CarryFrame, type CarryText } from './carry-frame'

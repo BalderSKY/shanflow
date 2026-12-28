@@ -44,7 +44,9 @@ export const MENU_LAYOUT = {
     'rail.tasks',
     'workflow',
     'board',
+    'sessionMap',
     'asides',
+    'messages',
     '-',
     'zoomIn',
     'zoomOut',
@@ -69,7 +71,6 @@ export const MENU_LAYOUT = {
     'revealSession',
     'region.next',
     '-',
-    'messages',
     'scheduled',
     'insights'
   ],

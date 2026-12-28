@@ -59,7 +59,7 @@ export interface AsideReply {
 
 export interface AsideError {
   error: string
-  reason: 'refused' | 'busy' | 'replaced' | 'unopened' | 'unsupported' | 'no-answer'
+  reason: 'refused' | 'busy' | 'replaced' | 'unopened' | 'unsupported' | 'folder-gone' | 'no-answer'
   refused?: string[] | undefined
 }
 

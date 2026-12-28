@@ -44,17 +44,18 @@ import { UsageStatsCache } from './stats/usage-stats-cache'
 import { ChangesWatchers } from './changes/changes-watcher'
 import { LocalHistoryCapture, defaultLocalHistoryGit } from './history/local-history'
 import { emit, getMainWindow, hasLiveMainWindow, observeForPhone, pushPtyData, reopenMainWindow, shownSession, showSession, wireMainWindow } from './windows/main-window'
+import { sessionClosed } from './boot/session-closed'
 import { wireImages } from './boot/tool-images-wiring'
 import { ToolWindowRegistry } from './windows/tool-windows'
 import { TOOL_WINDOW_SPECS } from './windows/tool-window-specs'
 import { wireSchedules } from './boot/schedule-wiring'
-import { wireBoard } from './boot/board-wiring'
+import { wireProjectTools } from './boot/project-tools-wiring'
 import { wireRequests } from './boot/request-wiring'
 import { reviewFileReader } from './boot/review-file'
 import { electronTurnNotices } from './platform/turn-notices'
 import { followThemeOnTitleBars } from './windows/window-shared'
 import { installAppMenu, refreshAppMenu } from './menu/install-menu'
-import { closeReviewWindowIfBound, onReviewSignal, wireReviewWindow } from './windows/review-window'
+import { onReviewSignal, wireReviewWindow } from './windows/review-window'
 import { ChangesWatchRegistry } from './changes/changes-watch-registry'
 import { TimelineConsumers } from './platform/push-consumers'
 import { QuitGate, registerAppLifecycle } from './boot/app-lifecycle'
@@ -104,11 +105,7 @@ const manager: SessionManager = new SessionManager(
   ports,
   onReviewSignal,
   (projectId, body) => timelineConsumers.push(projectId, body),
-  (sessionId) => {
-    closeReviewWindowIfBound(sessionId)
-    toolWindows.closeForSession(sessionId)
-    watchRegistry.drop(sessionId)
-  }
+  sessionClosed({ toolWindows, watchRegistry })
 )
 manager.start()
 const schedules = wireSchedules({ ports, manager, emit, open: showSession, modelSupported: isSupportedModel })
@@ -132,9 +129,9 @@ const smartRuns = new SmartRunManager(
 )
 ports.folders = {
   worktreeAdded: (projectId, path, name) => smartRuns.worktreeAdded(projectId, { path, name }),
-  worktreeRemoved: (projectId, path) => {
+  worktreeRemoved: (projectId, path, missing) => {
     terminalManager.closeIn(projectId, path)
-    return smartRuns.worktreeRemoved(projectId, path)
+    return smartRuns.worktreeRemoved(projectId, path, missing)
   },
   projectRemoved: (projectId) => terminalManager.closeIn(projectId)
 }
@@ -194,12 +191,13 @@ const ctx: HandlerContext = {
   workspacesChanged: refreshAppMenu,
   groupStore: ports.groupStore,
   settingsStore: ports.settings,
+  conversationLimits: ports.conversationLimits,
   staging: ports.staging,
   terminalManager,
   smartRuns,
   schedules: schedules.ipc,
   requests,
-  ...wireBoard({ store: ports.boards!, emit, shownSession, manager, toolWindows }),
+  ...wireProjectTools(ports, { emit, shownSession, manager, toolWindows }),
   changes: ports.changes,
   remoteSync: manager.remote,
   updates,
@@ -278,7 +276,7 @@ const lifecycle = registerAppLifecycle({
   shutdown: {
     disposeManager: () => {
       manager.messages.closeForQuit()
-      const gone = externalEngines(ports).flatMap((e) => e.dispose() ?? [])
+      const gone = [...externalEngines(ports).map((e) => e.dispose()), ports.drafts?.saving()].filter((p) => !!p)
       manager.dispose()
       return gone.length ? Promise.all(gone).then(() => undefined) : undefined
     },

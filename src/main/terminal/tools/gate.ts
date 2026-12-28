@@ -6,9 +6,10 @@ import { terminalError } from './errors'
 const NO_RULES = { allow: [], deny: [], ask: [] }
 
 export class TerminalGate {
-  public constructor(private readonly deps: Pick<TerminalToolDeps, 'askTerminal' | 'projectOf' | 'rules'>) {}
+  public constructor(private readonly deps: Pick<TerminalToolDeps, 'askTerminal' | 'isReview' | 'projectOf' | 'rules'>) {}
 
-  public refuseInPlan(call: TerminalCall): void {
+  public refuseReadOnly(call: TerminalCall): void {
+    if (this.deps.isReview(call.sessionId)) throw terminalError.review()
     if (call.mode === 'plan') throw terminalError.planMode()
   }
 

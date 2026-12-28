@@ -1,14 +1,18 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { ReactNode, Ref } from 'react'
+import { createContext, useContext, type ComponentProps, type ReactNode, type Ref } from 'react'
+import Markdown, { type Components } from 'react-markdown'
 import type { BoardNamed } from '@shared/protocol'
 import { boardFileName } from '@shared/board/board-outputs'
 import { useT } from '../../i18n'
 import { cx } from '../controls/Button'
 import { FileTypeIcon } from '../icons/fileType'
 import { activateProps } from '../lib/activate'
+import { leafName } from '../lib/uniqueSuffix'
+import { CodeBlock, MARKDOWN_COMPONENTS, REMARK_PLUGINS } from '../thread/MarkdownText'
+import { classifyMdUrl, keepFileUrls } from '../thread/prose/fileLink'
 import { ThreadLink } from '../thread/prose/ThreadLink'
 import { useBoardHost } from './board-host'
-import { boardProseLinks, useBoardNamed, type BoardProseLink } from './board-prose-links'
+import { remarkBoardLinks, useBoardNamed } from './board-prose-links'
 
 export interface BoardProseProps {
   text: string
@@ -16,50 +20,49 @@ export interface BoardProseProps {
   ref?: Ref<HTMLDivElement> | undefined
 }
 
-function ProseLink({ link, text }: { link: BoardProseLink; text: string }) {
+const NamedContext = createContext<readonly BoardNamed[]>([])
+
+function NamedLink({ named: { word, path, commit }, label }: { named: BoardNamed; label: ReactNode }) {
   const t = useT()
   const host = useBoardHost()
-  switch (link.kind) {
-    case 'web':
-      return <ThreadLink href={link.href}>{text}</ThreadLink>
-    case 'file':
-      return (
-        <span className="fref" {...activateProps(() => host.openFile(link.path))} data-tip={link.raw}>
-          <FileTypeIcon name={link.path} />
-          <span className="n">{boardFileName(link.raw)}</span>
-        </span>
-      )
-    case 'commit':
-      return (
-        <span className="bdi-ref" {...activateProps(() => host.openChange({ commit: link.commit }))} data-tip={t('board-item.output.openCommit')}>
-          {text}
-        </span>
-      )
-  }
-}
-
-function Paragraph({ text, named }: { text: string; named: readonly BoardNamed[] }) {
-  const parts: ReactNode[] = []
-  let at = 0
-  for (const link of boardProseLinks(text, named)) {
-    parts.push(text.slice(at, link.start), <ProseLink key={link.start} link={link} text={text.slice(link.start, link.end)} />)
-    at = link.end
-  }
+  if (path)
+    return (
+      <span className="fref" {...activateProps(() => host.openFile(path))} data-tip={word}>
+        <FileTypeIcon name={path} />
+        <span className="n">{label ?? boardFileName(word)}</span>
+      </span>
+    )
   return (
-    <p>
-      {parts}
-      {text.slice(at)}
-    </p>
+    <span className="bdi-ref" {...activateProps(() => host.openChange({ commit: commit! }))} data-tip={t('board-item.output.openCommit')}>
+      {label ?? word}
+    </span>
   )
 }
 
+function ProseLink({ href = '', 'data-bare': bare, children }: ComponentProps<'a'> & { 'data-bare'?: string }) {
+  const named = useContext(NamedContext)
+  const target = classifyMdUrl(href)
+  if (target.kind === 'web') return <ThreadLink href={href}>{children}</ThreadLink>
+  const found = target.kind === 'file' && named.find(({ word }) => word === target.path)
+  return found ? <NamedLink named={found} label={bare === undefined ? children : undefined} /> : children
+}
+
+const COMPONENTS: Components = {
+  ...MARKDOWN_COMPONENTS,
+  a: ProseLink,
+  img: ({ src, alt }) => alt || leafName(String(src)),
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>
+}
+const PLUGINS = [...REMARK_PLUGINS, remarkBoardLinks]
+
 export function BoardProse({ text, className, ref }: BoardProseProps) {
-  const named = useBoardNamed(text)
   return (
-    <div ref={ref} className={cx('bdi-rd', className)}>
-      {text.split(/\n{2,}/).map((paragraph, i) => (
-        <Paragraph key={i} text={paragraph} named={named} />
-      ))}
+    <div ref={ref} className={cx('bdi-rd agent-detail-body', className)}>
+      <NamedContext value={useBoardNamed(text)}>
+        <Markdown remarkPlugins={PLUGINS} components={COMPONENTS} urlTransform={keepFileUrls}>
+          {text}
+        </Markdown>
+      </NamedContext>
     </div>
   )
 }

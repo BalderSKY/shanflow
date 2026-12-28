@@ -22,7 +22,8 @@ export class ThreadWarmer implements WarmedThreads {
 
   public constructor(
     private readonly deps: OpenerDeps,
-    private readonly forget: (threadId: string) => void
+    private readonly forget: (threadId: string) => void,
+    private readonly idle: (threadId: string) => void
   ) {}
 
   public warm(facts: WarmFacts): void {
@@ -57,10 +58,11 @@ export class ThreadWarmer implements WarmedThreads {
 
   private async open(facts: WarmFacts, warm: Warm): Promise<void> {
     const params = { ...facts, prompt: '', emit: (e: AgentEvent) => void warm.events.push(e), onAgentSessionId: () => undefined }
-    const opener = new ThreadOpener(this.deps, params)
+    const opener = new ThreadOpener(this.deps, params, false)
     const ready = await opener.ready(WARM_HOST)
     if (!ready) return
     this.deps.loaded.mark(ready.threadId, ready.handle.generation, opener.shape(ready.handle))
+    this.idle(ready.threadId)
     if (facts.resume !== undefined) return
     if (this.warms.get(facts.sessionId) !== warm) return this.unload(ready.threadId)
     warm.fresh = ready.threadId

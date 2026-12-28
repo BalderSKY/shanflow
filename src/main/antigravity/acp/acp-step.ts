@@ -30,6 +30,7 @@ export type AcpRecord =
       cwd: string
       dirs: string[]
       pendingCarry?: string | undefined
+      renewed?: true | undefined
       nextIndex: number
       modeId?: string | undefined
     }

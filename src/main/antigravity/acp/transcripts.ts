@@ -67,7 +67,16 @@ export class AcpTranscripts implements ExternalTranscripts {
   public async getHistory(agentSessionId: string, opts: HistoryReadOpts = {}): Promise<HistoryPage> {
     const items = this.items(agentSessionId)
     const droppedItems = opts.all ? 0 : Math.max(0, items.length - MAX_HISTORY)
-    return droppedItems ? { items: items.slice(droppedItems), droppedItems } : { items }
+    if (droppedItems) return { items: items.slice(droppedItems), droppedItems }
+    return items.length || !this.gone(agyConversationId(agentSessionId)) ? { items } : { items, missing: 'gone' }
+  }
+
+  private gone(cid: string): boolean {
+    const { imports, ledgers, record } = this.deps
+    if (record.has(cid)) return false
+    const ledger = ledgers.of(cid)
+    if (ledger.entries().length) return true
+    return !ledger.cwd() && !ledger.earlier().length && !!imports?.deletedInAgy(cid)
   }
 
   public items(agentSessionId: string): HistoryItem[] {

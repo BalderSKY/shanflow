@@ -70,12 +70,14 @@ function sheetFolder(ctx: HandlerContext, projectId: string | undefined): string
   return own
 }
 
-function agySignInTerminal(ctx: HandlerContext, grid: { cols: number; rows: number }, run: AgyTerminalRun = 'login', projectId?: string): OpenTerminalResult {
+async function agySignInTerminal(ctx: HandlerContext, grid: { cols: number; rows: number }, run: AgyTerminalRun = 'login', projectId?: string): Promise<OpenTerminalResult> {
   const engine = requireExternalEngine(ctx, 'antigravity')
   const command = engine.signInCommand?.(run)
   if (!command) return { unavailable: true, reason: 'spawn-failed' }
   const terms = ctx.terminalManager
-  const res = terms.runCommand(AGY_SIGN_IN_TERMINAL, command.cwd ?? sheetFolder(ctx, projectId), grid, { command })
+  const project = projectId === undefined ? undefined : ctx.projectStore.getProject(projectId)?.path
+  const apart = project !== undefined && (await engine.runsOwnCommands?.([project]))
+  const res = terms.runCommand(AGY_SIGN_IN_TERMINAL, command.cwd ?? sheetFolder(ctx, apart ? undefined : projectId), grid, { command })
   if ('terminalId' in res) {
     const { terminalId } = res
     const shown = (): string | null => terms.entry(AGY_SIGN_IN_TERMINAL, terminalId)?.screen.read(grid.rows).text ?? null

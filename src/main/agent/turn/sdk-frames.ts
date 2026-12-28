@@ -18,8 +18,14 @@ export interface PermissionDeniedMsg {
   agent_id?: string
   decision_reason_type?: string
   decision_reason?: string
+  decision_reason_code?: string
   message: string
 }
+
+const NEVER_JUDGED = /^(auto_mode_(stop_)?no_|classifier_transcript_too_long$)/
+
+const neverJudged = (m: PermissionDeniedMsg): boolean =>
+  m.decision_reason === 'Classifier unavailable' || NEVER_JUDGED.test(m.decision_reason_code ?? '')
 
 export function autoDenial(m: PermissionDeniedMsg): PermissionAutoDenial {
   return {
@@ -28,7 +34,8 @@ export function autoDenial(m: PermissionDeniedMsg): PermissionAutoDenial {
     message: m.message,
     ...(m.decision_reason_type !== undefined ? { reasonType: m.decision_reason_type } : {}),
     ...(m.decision_reason !== undefined ? { reason: m.decision_reason } : {}),
-    ...(m.agent_id !== undefined ? { agentId: m.agent_id } : {})
+    ...(m.agent_id !== undefined ? { agentId: m.agent_id } : {}),
+    ...(neverJudged(m) ? { unchecked: true } : {})
   }
 }
 

@@ -8,6 +8,7 @@ export interface RemoteSyncEntry {
   url?: string
   view?: RemoteSyncView
   lostLink?: boolean
+  wasShared?: true
   sequenceNum?: number
   epoch?: number
   bridgeState?: 'running' | 'idle' | 'requires_action'

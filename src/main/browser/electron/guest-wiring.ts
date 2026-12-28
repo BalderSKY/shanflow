@@ -5,6 +5,7 @@ import type { GuestEvent } from '../guest-events'
 import { isQuitChord } from '../../windows/accel'
 import { routeKey, takesOver, type KeyRoute } from '../guest-keys'
 import { isLoopbackUrl } from '../local-page'
+import { loadError, shownUrl } from '../project-url'
 import { mainT } from '../../i18n/main-translator'
 
 export interface GuestSink {
@@ -35,7 +36,7 @@ function leaveBox(): MessageBoxSyncOptions {
 
 export function wireGuest(guest: WebContents, sink: GuestSink): void {
   guest.setWindowOpenHandler(({ url }) => {
-    sink.popup(guest, url)
+    sink.popup(guest, shownUrl(url))
     return { action: 'deny' }
   })
   guest.on('select-client-certificate', (e, _url, _list, callback) => {
@@ -52,19 +53,20 @@ export function wireGuest(guest: WebContents, sink: GuestSink): void {
     if (leaves(guest, sink.unload(guest))) e.preventDefault()
   })
   guest.on('will-frame-navigate', (e) => {
-    if (e.isMainFrame && !sink.allows(guest, e.url)) veto(e, () => sink.refused(guest, e.url))
+    if (e.isMainFrame) police(guest, sink, e, shownUrl(e.url))
   })
   guest.on('will-redirect', (e) => {
-    if (e.isMainFrame && !sink.allows(guest, e.url)) veto(e, () => sink.refused(guest, e.url))
+    if (e.isMainFrame) police(guest, sink, e, shownUrl(e.url))
   })
   wirePageState(guest, sink)
   wireInput(guest, sink)
   guest.once('destroyed', () => sink.gone(guest))
 }
 
-function veto(e: { preventDefault(): void }, report: () => void): void {
+function police(guest: WebContents, sink: GuestSink, e: { preventDefault(): void }, url: string): void {
+  if (sink.allows(guest, url)) return
   e.preventDefault()
-  report()
+  sink.refused(guest, url)
 }
 
 function leaves(guest: WebContents, unload: GuestUnload): boolean {
@@ -81,20 +83,20 @@ function wirePageState(guest: WebContents, sink: GuestSink): void {
   })
   guest.on('did-navigate', (_e, url) => {
     dropStartingBlank(guest)
-    sink.event(guest, { kind: 'navigated', url, ...history() })
+    sink.event(guest, { kind: 'navigated', url: shownUrl(url), ...history() })
     sink.event(guest, { kind: 'zoom', zoom: guest.getZoomFactor() })
   })
   guest.on('did-navigate-in-page', (_e, url, isMainFrame) => {
-    if (isMainFrame) sink.event(guest, { kind: 'navigated', url, inPage: true, ...history() })
+    if (isMainFrame) sink.event(guest, { kind: 'navigated', url: shownUrl(url), inPage: true, ...history() })
   })
   guest.on('page-title-updated', (_e, title) => sink.event(guest, { kind: 'title', title }))
   guest.on('did-start-loading', () => sink.event(guest, { kind: 'loading', loading: true }))
   guest.on('did-stop-loading', () => sink.event(guest, { kind: 'loading', loading: false }))
   guest.on('did-fail-load', (...[, code, reason, url, isMainFrame]) => {
-    if (isMainFrame) sink.event(guest, { kind: 'failed', url, code, reason })
+    if (isMainFrame) sink.event(guest, { kind: 'failed', url: shownUrl(url), code, reason: loadError(url, reason) })
   })
   guest.on('render-process-gone', (_e, details) =>
-    sink.event(guest, { kind: 'failed', url: guest.getURL(), code: 0, reason: `the page's process ended (${details.reason})` })
+    sink.event(guest, { kind: 'failed', url: shownUrl(guest.getURL()), code: 0, reason: `the page's process ended (${details.reason})` })
   )
 }
 

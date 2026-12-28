@@ -32,7 +32,8 @@ const TAIL =
   `${TAIL_HEAD} Do exactly this task; name unrelated problems as follow-ups in your last reply instead of fixing ` +
   'them. Each time your turn ends, the app sends the start of your last reply back to that session, so lead with ' +
   "what you did and how it ended, and don't message it just to report. Blocked on something only it can answer? Ask " +
-  'it one short question with send_message_to_session and its session id, then end your turn. The user can also ' +
+  'it one short question with send_message_to_session and its session id, then end your turn. Message only ' +
+  'that session, unless the user or this brief asks you to message another, and reply to whoever wrote to you. The user can also ' +
   "talk to you here directly. Sessions started this way can't start sessions of their own."
 const READ_ONLY = ' This session is read-only: review and report, without changing files.'
 export const FRESH_CHECKOUT =
@@ -161,6 +162,8 @@ function worktreeOf(line: string): ChildWorktree | undefined {
   return { branch: m[1] ?? '', path: m[2] ?? '', files, additions, deletions, uncommittedFiles, untrackedFiles }
 }
 
+const RUNNING_LEAD = 'Left running: '
+
 const sentWord = (row: ChildReportRow): string | undefined => row.sent && (row.sent.needsResponse ? SENT_ASKS : SENT)
 
 function rowText(row: ChildReportRow): string {
@@ -168,7 +171,8 @@ function rowText(row: ChildReportRow): string {
   const subject = row.sent?.subject ? [`${SUBJECT_LEAD}${oneLine(row.sent.subject)}`] : []
   const findings = row.findings?.length ? [FINDINGS_HEAD, ...row.findings.map(findingLine)] : []
   const worktree = row.worktree ? [worktreeLine(row.worktree)] : []
-  return [head, ...subject, ...worktree, ...findings, quoted(row.gist)].join('\n')
+  const running = (row.running ?? []).map((command) => `${RUNNING_LEAD}${command}`)
+  return [head, ...subject, ...worktree, ...running, ...findings, quoted(row.gist)].join('\n')
 }
 
 export function buildReportPrompt(rows: readonly ChildReportRow[], carried = false): string {
@@ -190,17 +194,32 @@ interface ReadRow {
   closed: boolean
 }
 
+function readFact(row: ChildReportRow, line: string): boolean {
+  if (line === FINDINGS_HEAD) return true
+  if (row.sent && line.startsWith(SUBJECT_LEAD)) row.sent.subject = line.slice(SUBJECT_LEAD.length)
+  else if (line.startsWith(RUNNING_LEAD)) (row.running ??= []).push(line.slice(RUNNING_LEAD.length))
+  else return readWorktree(row, line) || readFinding(row, line)
+  return true
+}
+
+function readWorktree(row: ChildReportRow, line: string): boolean {
+  const worktree = worktreeOf(line)
+  if (worktree) row.worktree = worktree
+  return !!worktree
+}
+
+function readFinding(row: ChildReportRow, line: string): boolean {
+  const finding = findingOf(line)
+  if (finding) (row.findings ??= []).push(finding)
+  return !!finding
+}
+
 function readLine(rows: ReadRow[], line: string): void {
   const row = rowHead(line)
   if (row) return void rows.push({ row, lines: [], closed: false })
   const open = rows[rows.length - 1]
   if (!open || open.closed) return
-  if (!open.lines.length && line === FINDINGS_HEAD) return
-  if (open.row.sent && !open.lines.length && line.startsWith(SUBJECT_LEAD)) return void (open.row.sent.subject = line.slice(SUBJECT_LEAD.length))
-  const worktree = open.lines.length ? undefined : worktreeOf(line)
-  if (worktree) return void (open.row.worktree = worktree)
-  const finding = open.lines.length ? undefined : findingOf(line)
-  if (finding) return void (open.row.findings ??= []).push(finding)
+  if (!open.lines.length && readFact(open.row, line)) return
   if (line.startsWith('> ') || line === '>') open.lines.push(line.slice(2))
   else open.closed = true
 }

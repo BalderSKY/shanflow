@@ -49,6 +49,10 @@ export interface ModelFallbackNote {
   to: string
 }
 
+export interface ProjectSettingsOffNote {
+  kind: 'project-settings-off'
+}
+
 export interface ModelRefusalNote {
   kind: 'model-refusal'
 }
@@ -75,6 +79,7 @@ export type SysNote =
   | CommandOutputNote
   | ModelFallbackNote
   | ModelRefusalNote
+  | ProjectSettingsOffNote
   | NotificationNote
   | ModeNote
 

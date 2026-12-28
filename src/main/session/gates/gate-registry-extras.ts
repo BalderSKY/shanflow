@@ -12,4 +12,5 @@ export interface GateRegistryExtras {
   sendPrompt: (sessionId: string, prompt: string) => Promise<unknown>
   sendOwnPrompt: (sessionId: string, text: string, answer: QuestionAnswer) => void
   acceptEdits?: (sessionId: string) => void
+  inClaudeAsk?: (sessionId: string) => boolean
 }

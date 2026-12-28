@@ -10,7 +10,6 @@ import { Thread } from './components/thread'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { RightDock } from './components/RightDock'
 import { BrowserHost } from './components/browser/BrowserHost'
-import { FocusedConversation } from './components/FocusedConversation'
 import { MagnifySheet } from './components/thread/prose/MagnifySheet'
 import { AsidesView } from './components/AsidesView'
 import { SelectionToolbar } from './components/SelectionToolbar'
@@ -112,7 +111,6 @@ export default function App() {
               <Thread sessionId={activeId} />
             </ErrorBoundary>
           )}
-          {view === 'session' && <FocusedConversation />}
           {view === 'session' && <MagnifySheet />}
           {view === 'session' && <SelectionToolbar />}
         </div>

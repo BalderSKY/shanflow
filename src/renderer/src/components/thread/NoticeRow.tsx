@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useEffect, useState } from 'react'
-import type { AgentEngine, AuthReason, FailureKind } from '@shared/protocol'
+import type { AgentEngine, AuthReason, FailureKind, IgnoredSetting } from '@shared/protocol'
+import { FOLDER_GONE } from '@shared/folder-gone'
 import type { MessageKey } from '@shared/i18n'
 import { ANTHROPIC_KEY_OVERRIDDEN, ANTHROPIC_UNREACHABLE } from '@shared/sign-in-title'
 import { useStore, type ThreadItem, type ThreadNotice } from '../../store'
@@ -13,10 +14,10 @@ import { BillingCard, SignInCard } from './SignInCard'
 import { EngineFailureCard, ModelSwitchCard } from './FailureCards'
 import { getT, useT } from '../../i18n'
 
-function ContextNotice({ title, detail }: { title: string; detail?: string | undefined }) {
+function ContextNotice({ title, detail, stays }: { title: string; detail?: string | undefined; stays?: true }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="ctx-notice">
+    <div className={`ctx-notice${stays ? ' tf-stays' : ''}`}>
       <button className="ctx-head" onClick={() => setOpen((o) => !o)}>
         <Warn />
         <span>{title}</span>
@@ -48,6 +49,19 @@ function InterruptNotice() {
   )
 }
 
+function NewConversationLine() {
+  const t = useT()
+  return (
+    <div className="compact-mark is-plain is-renewed" role="separator">
+      <span className="cm-t">
+        <span className="cm-w">{t('thread.renewed.line')}</span>
+        <span className="cm-sep" />
+        <span>{t('thread.renewed.without')}</span>
+      </span>
+    </div>
+  )
+}
+
 interface NoticeHead {
   title: string
   detail?: string
@@ -60,7 +74,7 @@ export function splitErrorLine(message: string): NoticeHead {
   if (body.length <= ERROR_TITLE_MAX) return { title: body }
   const end = body.search(/[.!?](?:\s|$)/)
   const head = end > 0 ? body.slice(0, end + 1) : body
-  return { title: head.length > ERROR_TITLE_MAX ? head.slice(0, ERROR_TITLE_MAX) : head, detail: body }
+  return { title: head.length > ERROR_TITLE_MAX ? `${head.slice(0, ERROR_TITLE_MAX - 1).trimEnd()}…` : head, detail: body }
 }
 
 const OWN_LINE: Partial<Record<string, MessageKey>> = {
@@ -68,9 +82,11 @@ const OWN_LINE: Partial<Record<string, MessageKey>> = {
   [ANTHROPIC_KEY_OVERRIDDEN]: 'thread.notice.anthropicKeyOverridden'
 }
 
-function ownWords(message: string): string {
+function ownHead(message: string): NoticeHead {
+  if (message.startsWith(FOLDER_GONE))
+    return { title: getT()('thread.notice.folderGone', { path: message.slice(FOLDER_GONE.length) }) }
   const key = OWN_LINE[message]
-  return key ? getT()(key) : message
+  return splitErrorLine(key ? getT()(key) : message)
 }
 
 function failureHead(failure: FailureKind, message: string, engine: AgentEngine): NoticeHead {
@@ -87,7 +103,7 @@ function failureHead(failure: FailureKind, message: string, engine: AgentEngine)
     case 'model':
     case 'engine':
     case 'other':
-      return splitErrorLine(ownWords(message))
+      return ownHead(message)
   }
 }
 
@@ -96,12 +112,33 @@ function AuthNotice({ id, message, engine, reason }: { reason: AuthReason | unde
   return kind ? <SignInCard id={id} kind={kind} message={message} /> : <ContextNotice {...splitErrorLine(message)} />
 }
 
+const READABLE: Partial<Record<string, MessageKey>> = {
+  'permissions.allow': 'thread.notice.ignoredAllowRules',
+  hooks: 'thread.notice.ignoredHooks',
+  sandbox: 'thread.notice.ignoredSandbox',
+  skillShellLines: 'thread.notice.ignoredShellLines',
+  enableAllProjectMcpServers: 'thread.notice.ignoredAllServers'
+}
+
+function ignoredName(t: ReturnType<typeof useT>, { name, server }: IgnoredSetting): string {
+  const key = READABLE[name]
+  if (key) return t(key)
+  return server ? `${name} (${server})` : name
+}
+
+export function ignoredDetail(t: ReturnType<typeof useT>, settings: IgnoredSetting[]): string {
+  const names = settings.map((s) => ignoredName(t, s)).join(', ')
+  return t(settings[0]?.untrusted ? 'thread.notice.settingsUntrustedDetail' : 'thread.notice.settingsIgnoredDetail', { names })
+}
+
 export function NoticeRow({ id, notice }: { id: string; notice: ThreadNotice }) {
   const t = useT()
   const engine = useThreadEngine()
   switch (notice.kind) {
     case 'stopped':
       return <InterruptNotice />
+    case 'new-conversation':
+      return <NewConversationLine />
     case 'failed': {
       if (notice.failure === 'auth') return <AuthNotice id={id} reason={notice.authReason} message={notice.message} engine={engine} />
       if (notice.failure === 'billing') return <BillingCard id={id} message={notice.message} />
@@ -123,6 +160,14 @@ export function NoticeRow({ id, notice }: { id: string; notice: ThreadNotice }) 
       return <ContextNotice title={t('thread.notice.compactFailed')} detail={notice.error} />
     case 'compact-skipped':
       return <ContextNotice title={t('thread.notice.compactSkipped')} detail={t('thread.notice.skipDetail')} />
+    case 'settings-ignored':
+      return (
+        <ContextNotice
+          stays
+          title={t('thread.notice.settingsIgnored')}
+          detail={ignoredDetail(t, notice.settings)}
+        />
+      )
   }
 }
 

@@ -84,6 +84,7 @@ export function requestsHost(core: RunCore): RequestsHost {
   return {
     sessionId: core.sessionId,
     cwd: core.cwd,
+    review: params.review,
     items: deps.items,
     requestPermission: params.requestPermission,
     askUserInput:

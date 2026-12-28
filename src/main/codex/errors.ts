@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { CODEX_CREDENTIALS_REJECTED_MESSAGE, CODEX_LOGIN_EXPIRED_MESSAGE, CODEX_SIGNED_OUT_MESSAGE } from '@shared/codex'
+import { FOLDER_GONE } from '@shared/folder-gone'
 import type { FailureKind, TurnFailure } from '@shared/protocol'
 import { isContextError } from '../transcript'
 import { authRejected } from './auth-facts'
@@ -45,6 +46,20 @@ export class ThreadBusyElsewhereError extends Error {
   }
 }
 
+export class FolderGoneError extends Error {
+  public constructor(folder: string) {
+    super(FOLDER_GONE + folder)
+    this.name = 'FolderGoneError'
+  }
+}
+
+export class ConversationUnknownError extends Error {
+  public constructor(threadId: string) {
+    super(`Codex has no thread ${threadId}`)
+    this.name = 'ConversationUnknownError'
+  }
+}
+
 export class ImplicitSteerError extends Error {
   public constructor(public readonly turnId: string) {
     super(`turn/start folded into the live turn ${turnId}`)
@@ -57,12 +72,15 @@ export function errorCode(err: unknown): string {
   return err instanceof CodexUnavailableError ? err.reason : 'no code'
 }
 
+export const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
 export type RpcErrorKind =
   | 'busy-elsewhere'
   | 'closing'
   | 'compacting'
   | 'not-loaded'
   | 'no-rollout'
+  | 'rollout-missing'
   | 'not-found'
   | 'not-paginated'
   | 'not-materialized'
@@ -76,6 +94,7 @@ const RPC_ERROR_KINDS: ReadonlyArray<[string, RpcErrorKind]> = [
   ['is closing; retry', 'closing'],
   ['thread not loaded', 'not-loaded'],
   ['no rollout found', 'no-rollout'],
+  ['missing source rollout', 'rollout-missing'],
   ['thread not found', 'not-found']
 ]
 
@@ -153,7 +172,7 @@ export function turnErrorMessage(err: TurnError): string {
 export function startErrorCopy(err: unknown): FailureCopy {
   if (err instanceof CodexUnavailableError)
     return { text: unavailableMessage(err), mapped: true, ...(err.reason === 'signed-out' ? { failure: 'auth', authReason: 'signed-out' } : { failure: 'other' }) }
-  if (err instanceof ThreadBusyElsewhereError) return { text: err.message, mapped: true, failure: 'other' }
+  if (err instanceof ThreadBusyElsewhereError || err instanceof FolderGoneError) return { text: err.message, mapped: true, failure: 'other' }
   const text = `Codex couldn’t start this turn: ${err instanceof Error ? err.message : String(err)}`
   return { text, mapped: false, failure: 'other' }
 }

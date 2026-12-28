@@ -51,6 +51,30 @@
 .bds-row .field.bds-tname:focus {
   border-color: var(--focus-line);
 }
+.bds-row:has(> .bds-words) {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-block: 8px 4px;
+}
+.bds-row > .bds-words {
+  width: calc(100% - var(--control-h) - 10px);
+  height: auto;
+  margin-left: auto;
+  padding-block: 5px;
+  border-color: transparent;
+  color: var(--text-2);
+  line-height: var(--lh-ui);
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+}
+.bds-row > .bds-words:hover {
+  border-color: var(--border);
+}
+.bds-row > .bds-words:focus {
+  border-color: var(--focus-line);
+  color: var(--text);
+}
 .bds-sp {
   flex: 1;
 }
@@ -63,6 +87,9 @@
 }
 .bds-who .pick {
   min-width: 132px;
+}
+.bds-who .chev {
+  margin-left: auto;
 }
 .bds-row .btn.sx-more {
   margin-top: 0;

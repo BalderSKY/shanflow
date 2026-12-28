@@ -48,7 +48,6 @@ export const escLadder: Array<(s: AppState, e: KeyboardEvent) => boolean> = [
   (s, e) => s.commandPalette && closed(e, 'closeCommandPalette', s.closeCommandPalette),
   (s, e) => !!s.magnify && closed(e, 'closeMagnify', s.closeMagnify),
   (s, e) => s.settingsOpen && closed(e, 'closeSettings', s.closeSettings),
-  (s, e) => !!s.focusedPeerId && closed(e, 'closeFocusedConv', s.closeFocusedConv),
   (s, e) => {
     const sid = s.activeId
     const st = sid ? s.asides[sid] : undefined
@@ -146,8 +145,9 @@ export const bindings: Bindings<AppState> = {
   workflow: { when: (s) => inSession(s) && !!s.activeId, run: (s) => openWorkflow(s, s.activeId!) },
   newInPanel: { run: newInPanel },
   board: { when: (s) => !!s.activeId, run: (s) => s.toggleBoardFacet() },
+  sessionMap: { when: (s) => !!s.activeId, run: (s) => s.toggleSessionMap() },
   browserNewPage: { when: (s) => !!s.activeId, run: (s) => newPageIn(s, s.activeId!) },
-  messages: { when: inSession, run: (s) => s.setMsgList(!s.msgList) },
+  messages: { when: inSession, run: (s) => s.toggleMessages() },
   searchAll: { run: openSearch },
   insights: { run: (s) => s.openDashboard() },
   scheduled: { run: (s) => s.openSchedules() },

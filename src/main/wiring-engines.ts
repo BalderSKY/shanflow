@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { app, net } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentTurns, AppToolHost, Ports, TranscriptStore } from './ports'
 import type { Stores } from './store/store'
@@ -10,6 +11,9 @@ import {
   seedCarriedSession,
   ClaudePlugins,
   claudeCrossAgents,
+  hasProjectSettings,
+  keepShippedSettingsAt,
+  noteShippedSettings,
   type PlanUsageMemory
 } from './agent-adapter'
 import {
@@ -28,6 +32,7 @@ import {
 } from './codex-adapter'
 import { AntigravityEngine } from './antigravity-adapter'
 import { codexTurnWorkStore } from './codex-turn-work'
+import { powershellEnv } from './boot/powershell-env'
 import { SavedClaudeSkills } from './composer/claude-skill-catalog'
 import { ClaudeHooks } from './project/claude-hooks'
 import { skillNames } from './composer/composer-sources'
@@ -68,7 +73,9 @@ export type EnginePorts = Pick<
 export function wireEngines(deps: EngineWiringDeps): { turns: AgentTurns; ports: EnginePorts } {
   const { stores, appTools, claudeTranscripts } = deps
   const claudeRuns = { planUsage: deps.planUsage }
+  const folderGone = (cwd: string): boolean => !existsSync(cwd)
   const codex = new CodexEngine({
+    folderGone,
     clientInfo: { name: codexClientName(!app.isPackaged), title: app.getName(), version: app.getVersion() },
     remoteIntent: {
       get: () => stores.settings.getSettings().codexRemoteControl === true,
@@ -77,6 +84,7 @@ export function wireEngines(deps: EngineWiringDeps): { turns: AgentTurns; ports:
     interruptedPartials: getInterruptedPartials,
     answeredQuestions: getSettledEntries,
     binarySetting: () => stores.settings.getSettings().codexBinaryPath,
+    launch: { loginEnv: process.platform === 'win32' ? powershellEnv(app.getPath('documents')) : deps.resolveEnv },
     loginStamp: codexLoginStamp,
     downloads: new CodexDownloads({ root: join(app.getPath('userData'), 'codex-engine'), fetch: (url, init) => net.fetch(url, init) }),
     bundledCodex: join(process.resourcesPath, 'codex'),
@@ -99,10 +107,14 @@ export function wireEngines(deps: EngineWiringDeps): { turns: AgentTurns; ports:
     answeredQuestions: getSettledEntries,
     limitHistory: stores.engineLimitHistory
   })
+  keepShippedSettingsAt(join(app.getPath('userData'), 'shipped-settings.json'))
   const turns: AgentTurns = {
     startTurn: routeStartTurn((p) => startTurn(p, claudeRuns), codex.startTurn.bind(codex), { antigravity: agy.startTurn.bind(agy) }),
     reviveRun: claudeOnlyRevive((p) => reviveRun(p, claudeRuns)),
-    openAsideFork: claudeOnlyAsideFork(openAsideFork)
+    openAsideFork: claudeOnlyAsideFork(openAsideFork),
+    folderGone,
+    hasProjectSettings,
+    noteShippedSettings
   }
   const claudePlugins = new ClaudePlugins()
   const transcripts = new EngineTranscripts(claudeTranscripts, codex.transcripts, { antigravity: agy.transcripts })

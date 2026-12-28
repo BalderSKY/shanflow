@@ -151,8 +151,7 @@ class ReplayState {
         this.onPrompt(frame, obj, at, held)
         break
       case 'wake':
-        this.ends.onWake(frame.wake!)
-        this.pushWake(frame.wake!, String(obj.uuid), at)
+        this.pushWake(frame.handedBack ? this.ends.onHandBack(frame.handedBack) : this.ends.onWake(frame.wake!), String(obj.uuid), at)
         break
       case 'tool-denial':
         if (this.ends.onInterrupt(true)) this.onStop(obj, at)
@@ -326,6 +325,7 @@ class ReplayState {
   }
 
   private pushWake(woke: WakeTask[], id: string, at: number | undefined): void {
+    if (!woke.length) return
     const tasks = woke.map((t) => this.timedWake(t, at))
     const last = this.items[this.items.length - 1]
     if (last?.kind === 'wake') {

@@ -3,12 +3,14 @@ import { useState } from 'react'
 import type { SendCheckIn } from '@shared/protocol'
 import type { ThreadItem } from '../../../store'
 import { useStore } from '../../../store'
+import { turnUnderWay } from '../../../store/session-status'
 import { replySuffix } from '../reply-label'
 import { FactDot, Facts } from '../../lib/FactDot'
 import { UnattendedLine } from './UnattendedLine'
 import { useOwnProjectId } from './useOwnProjectId'
 import { DcHead, DcRecord, DecisionCard } from './DecisionCard'
-import { keepOpenOnSend, SentMessage, SentStandIn } from './Messaging'
+import { keepOpenOnSend, SentStandIn } from './Messaging'
+import { SentMessage } from './SentMessage'
 import { keyTip } from './approval-copy'
 import { cardChoice, cardKeys } from './card-keys'
 import { getT, useT } from '../../../i18n'
@@ -21,6 +23,7 @@ export function SendConfirm({ item }: { item: ConfirmItem }) {
   const t = useT()
   const answer = useStore((s) => s.answerSendConfirm)
   const ownProjectId = useOwnProjectId()
+  const targetWorks = useStore((s) => turnUnderWay(s, item.targetId))
   const [trust, setTrust] = useState(false)
   const [open, setOpen] = useState(false)
   const pending = item.status === 'pending'
@@ -52,7 +55,9 @@ export function SendConfirm({ item }: { item: ConfirmItem }) {
         {t('thread.confirm.title', { name: item.targetTitle })}
       </DcHead>
       <SentMessage title={item.title} body={item.body} open={open} onToggle={() => setOpen(!open)} />
-      <div className="dc-note how">{t(item.delivery === 'steer' ? 'thread.confirm.steers' : 'thread.confirm.queues')}</div>
+      {targetWorks && (
+        <div className="dc-note how">{t(item.delivery === 'steer' ? 'thread.confirm.steers' : 'thread.confirm.queues')}</div>
+      )}
       {!item.checkIn && !item.mentioned && (
         <label
           className="dc-check send-trust"

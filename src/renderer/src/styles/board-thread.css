@@ -79,6 +79,9 @@
 .bdt-review-body {
   min-width: 0;
 }
+.bdt-review-body > .bd-pics {
+  margin: 6px 0 0;
+}
 .bdt-quote {
   margin-top: 6px;
   padding: 2px 0 2px 10px;

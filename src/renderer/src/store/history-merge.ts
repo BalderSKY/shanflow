@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { ThreadItem, ThreadNotice } from './types'
-import { keepShownIds, keepUnchanged } from './thread-reconcile'
+import { keepShownIds, keepUnchanged, opensPlanTurn, turnPlanIndex } from './thread-reconcile'
 
 export const TRANSCRIPT_ROLES = new Set<ThreadItem['role']>([
   'user',
@@ -14,7 +14,7 @@ export const TRANSCRIPT_ROLES = new Set<ThreadItem['role']>([
   'carried'
 ])
 
-const TRANSCRIPT_NOTICES = new Set<ThreadNotice['kind']>(['failed', 'stopped'])
+const TRANSCRIPT_NOTICES = new Set<ThreadNotice['kind']>(['failed', 'stopped', 'new-conversation'])
 
 export function isLiveOnly(it: ThreadItem): boolean {
   if (it.role === 'nestRecord') return it.record.kind === 'report-waits'
@@ -53,6 +53,35 @@ export function reconcile(prev: ThreadItem[], read: ThreadItem[]): ThreadItem[] 
   return keepUnchanged([...carryOpenCards(prev, kept, tailStart), ...carriedTail], prev)
 }
 
+export const beganMidTurn = (first: ThreadItem): boolean => first.role !== 'carried' && !opensPlanTurn(first)
+
+function joinText(saved: string, live: string): string {
+  let shared = live.length
+  while (!saved.endsWith(live.slice(0, shared))) shared--
+  return shared ? saved + live.slice(shared) : saved
+}
+
+const streams = (it: ThreadItem | undefined) => it?.role === 'assistant' || it?.role === 'thinking'
+
+function withLiveRow(saved: ThreadItem, live: ThreadItem | undefined): ThreadItem {
+  const row = { ...saved, ...live } as ThreadItem
+  return streams(saved) && streams(live) ? ({ ...row, text: joinText(saved.text, live.text) } as ThreadItem) : row
+}
+
+function onePlanPerTurn(items: ThreadItem[]): ThreadItem[] {
+  const newest = items.findLastIndex((it) => it.role === 'plan')
+  const first = turnPlanIndex(items.slice(0, Math.max(newest, 0)))
+  return first < 0 ? items : items.with(first, { ...items[newest]!, id: items[first]!.id }).toSpliced(newest, 1)
+}
+
+export function joinMidTurn(prev: ThreadItem[], read: ThreadItem[]): ThreadItem[] {
+  const saved = keepShownIds(prev.filter((it) => it.role !== 'plan'), read, isLiveOnly)
+  const live = new Map(prev.map((it) => [roleId(it), it]))
+  const held = new Set(saved.map(roleId))
+  const last = prev.findLastIndex((it) => held.has(roleId(it)))
+  const joined = saved.map((it) => withLiveRow(it, live.get(roleId(it))))
+  return onePlanPerTurn([...carryOpenCards(prev, joined, last + 1), ...prev.slice(last + 1)])
+}
 
 const ownTurnEnded = new Set<string>()
 

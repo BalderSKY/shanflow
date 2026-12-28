@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { unnamedFiles } from '@shared/attachments'
+import { pastedPaths, unnamedFiles } from '@shared/attachments'
 import { sentNotes } from '@shared/page-notes'
 import type { QueuedPrompt, State, ThreadItem } from './types'
 import { trace } from '../components/lib/trace'
@@ -26,6 +26,7 @@ export function userBubble(id: string, prompt: BubblePrompt, inFlight: boolean):
   const { text, files, doc, terminalOutput } = prompt
   const images = [...(prompt.images ?? []), ...(prompt.pageNotes?.images ?? [])]
   const named = unnamedFiles(text, files?.map((f) => f.name) ?? [])
+  const pasted = pastedPaths(text, files ?? [])
   const notes = prompt.pageNotes ? sentNotes(prompt.pageNotes) : []
   return {
     id,
@@ -34,6 +35,7 @@ export function userBubble(id: string, prompt: BubblePrompt, inFlight: boolean):
     images: images.length ? images.map((im) => `data:${im.mediaType};base64,${im.data}`) : undefined,
     attachedFiles: named.length ? named : undefined,
     at: Date.now(),
+    ...(pasted ? { pastedPaths: pasted } : {}),
     ...(doc ? { doc } : {}),
     ...(terminalOutput?.length ? { terminalOutput } : {}),
     ...(notes.length ? { pageNotes: notes } : {}),

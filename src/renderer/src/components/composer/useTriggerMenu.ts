@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { activeCaps } from '../../store/context-window'
 import { useStore } from '../../store'
 import { shownStatuses } from '../../store/session-status'
-import { messagingProjectScope, type AgentEngine, type Session, type AgentSummary, type PaletteItem, type SlashCommand, type TerminalInfo } from '@shared/protocol'
+import { messagingProjectScope, type AgentEngine, type IsolationSetup, type Session, type AgentSummary, type PaletteItem, type SlashCommand, type TerminalInfo } from '@shared/protocol'
 import { type Menu, type SessionOption, type SlashRow } from './MenuPopover'
 import { atAgentItems, rankByRelevance } from './mention'
 import { loadAtItems } from './at-items'
@@ -61,7 +61,8 @@ function insertBoardPick(r: RichInputHandle, menu: Extract<Menu, { kind: 'board'
 export function useTriggerMenu(
   rich: RefObject<RichInputHandle | null>,
   newProjectId?: string,
-  engine: AgentEngine = 'claude'
+  engine: AgentEngine = 'claude',
+  isolation?: IsolationSetup | null
 ): {
   menu: Menu
   hi: number
@@ -216,7 +217,7 @@ export function useTriggerMenu(
       setMenu((m) => (m && m.kind === 'at' ? { ...m, query: q } : { kind: 'at', query: q, items: [], capped: false }))
       const seq = ++fileSeq.current
       atTimer.current = setTimeout(() => {
-        void loadAtItems(q, newProjectId, activeId!).then(({ items, capped }) => {
+        void loadAtItems(q, newProjectId ? { projectId: newProjectId, isolation } : undefined, activeId!).then(({ items, capped }) => {
           if (seq === fileSeq.current) setMenu((m) => (m && m.kind === 'at' ? { ...m, items, capped } : m))
         })
       }, AT_DEBOUNCE_MS)

@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { AgentEngine, PermissionMode } from '@shared/protocol'
 import { capsOf } from '@shared/engines'
-import type { MessageKey } from '@shared/i18n'
-import { MODE_ORDER, modeLineKey, shownMode } from '@shared/session-words'
-import { getT } from '../../i18n'
+import { modeRetired, runMode, type EngineMode } from '@shared/modes'
+import { MODE_ORDER, modeLineKey, modeNameKey, modeWord } from '@shared/session-words'
+import type { T } from '../../i18n'
 import { withText } from '../../i18n/lazy'
 
 export interface ModeMarker {
@@ -20,24 +20,30 @@ export interface ModeOption {
   marker?: ModeMarker
 }
 
-const mode = (value: PermissionMode, desc: MessageKey = `composer.mode.${value}.desc`, extra: Partial<ModeOption> = {}): ModeOption =>
-  withText({ value, ...extra }, { label: `composer.mode.${value}.label`, short: `composer.mode.${value}.short`, desc })
-
-export const MODES: ModeOption[] = MODE_ORDER.map((m) => mode(m, undefined, m === 'bypass' ? { danger: true } : {}))
-
 const UNSANDBOXED: ModeMarker = withText({}, { label: 'composer.mode.unsandboxed.label', tip: 'composer.mode.unsandboxed.tip' })
 
-const CODEX_MODES: ModeOption[] = MODE_ORDER.filter((m) => m !== 'plan').map((m) =>
-  mode(m, modeLineKey('codex', m), m === 'bypass' ? { danger: true, marker: UNSANDBOXED } : {})
-)
+function modeOption(engine: AgentEngine, value: PermissionMode): ModeOption {
+  const risk = value === 'bypass' ? { danger: true, ...(engine === 'codex' ? { marker: UNSANDBOXED } : {}) } : {}
+  return withText(
+    { value, ...risk },
+    { label: modeNameKey(engine, value, 'label'), short: modeNameKey(engine, value, 'short'), desc: modeLineKey(engine, value) }
+  )
+}
 
-const AGY_MODES: ModeOption[] = MODE_ORDER.map((m) => mode(m, modeLineKey('antigravity', m), m === 'bypass' ? { danger: true } : {}))
+const optionsOf = (engine: AgentEngine): ModeOption[] => MODE_ORDER.filter((m) => capsOf(engine).modes.includes(m)).map((m) => modeOption(engine, m))
 
-const ENGINE_MODES: Record<AgentEngine, ModeOption[]> = { claude: MODES, codex: CODEX_MODES, antigravity: AGY_MODES }
+const ENGINE_MODES: Record<AgentEngine, ModeOption[]> = { claude: optionsOf('claude'), codex: optionsOf('codex'), antigravity: optionsOf('antigravity') }
 
-export function modesFor(engine: AgentEngine): ModeOption[] {
-  const own = capsOf(engine).modes
-  return ENGINE_MODES[engine].filter((m) => own.includes(m.value))
+export const modesFor = (engine: AgentEngine): ModeOption[] => ENGINE_MODES[engine]
+
+export const currentMode = (engine: AgentEngine, mode: PermissionMode): ModeOption => modeOption(engine, runMode(engine, mode))
+
+export const noWayBack = (t: T, engine: AgentEngine, mode: PermissionMode): string | undefined =>
+  modeRetired(engine, mode) ? t('composer.mode.noWayBack', { mode: modeWord(t, mode, engine) }) : undefined
+
+export function modePicks(t: T, engine: AgentEngine, came: EngineMode): { value: PermissionMode; label: string }[] {
+  const kept = came.engine === engine ? runMode(engine, came.mode) : undefined
+  return MODE_ORDER.filter((m) => m === kept || capsOf(engine).modes.includes(m)).map((value) => ({ value, label: modeWord(t, value, engine) }))
 }
 
 export function appliesNextTurn(engine: AgentEngine, from: PermissionMode, to: PermissionMode): boolean {
@@ -45,7 +51,3 @@ export function appliesNextTurn(engine: AgentEngine, from: PermissionMode, to: P
 }
 
 export const NEXT_TURN: ModeMarker = withText({}, { label: 'composer.mode.nextTurn.label', tip: 'composer.mode.nextTurn.tip' })
-
-export const reviewLockTeach = (): string => getT()('composer.mode.reviewLock')
-
-export { shownMode }

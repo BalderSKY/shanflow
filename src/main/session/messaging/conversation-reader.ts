@@ -30,7 +30,8 @@ export class ConversationReader {
         lastText: last.text,
         ...(last.title ? { lastTitle: last.title } : {}),
         lastAt: last.at,
-        lastFromTitle: last.fromTitle
+        lastFromTitle: last.fromTitle,
+        lastMine: last.from === sessionId
       })
     }
     return summaries.sort((a, b) => b.lastAt.localeCompare(a.lastAt))

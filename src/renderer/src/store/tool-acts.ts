@@ -30,6 +30,7 @@ export async function runToolAct(set: StoreSet, get: StoreGet, act: ToolAct): Pr
     return get().openSettings(act.section)
   }
   if (act.kind === 'file-commit') return get().showFileCommit(act.path, act.commit)
+  if (act.kind === 'browse-file') return get().openFileInBrowser(act.path)
   if (act.kind === 'project-change') return showProjectChange(get, act.projectId, act.change)
   if (get().activeId !== act.sessionId) await get().openSession(act.sessionId)
   switch (act.kind) {

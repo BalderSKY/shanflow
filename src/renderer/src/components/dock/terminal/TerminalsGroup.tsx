@@ -6,7 +6,7 @@ import { useStore } from '../../../store'
 import { sessionEngineOf } from '../../../store/context-window'
 import { isShell, termShown, terminalsFull } from '../../../store/term-items'
 import { runningFirst, shellRunning } from './runningFirst'
-import type { OpenTerminalFailure } from '../../../store/slices/terminal'
+import { OPEN_NOTE } from './openNote'
 import { trace } from '../../lib/trace'
 import { useKill } from './KillConfirm'
 import { useShellState } from './termLive'
@@ -19,11 +19,6 @@ import { useT } from '../../../i18n'
 const log = trace('terminal')
 
 const NOTE_MS = 4000
-
-const RETRY_NOTE: Partial<Record<OpenTerminalFailure, MessageKey>> = {
-  'spawn-failed': 'files.terminal.note.spawnFailed',
-  'session-not-found': 'files.terminal.note.notReady'
-}
 
 export function TerminalsGroup({ sessionId, projectId }: { sessionId: string; projectId: string }): React.JSX.Element {
   const t = useT()
@@ -55,7 +50,7 @@ export function TerminalsGroup({ sessionId, projectId }: { sessionId: string; pr
     log('terminal.new', { sessionId })
     const reason = await createTerminal(sessionId)
     if (reason === 'no-pty') setUnavailable(true)
-    else setNote((reason && RETRY_NOTE[reason]) ?? null)
+    else setNote(reason && OPEN_NOTE[reason])
   }
 
   return (

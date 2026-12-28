@@ -1,0 +1,291 @@
+/* Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0. */
+.smap-shell .ladder-head {
+  container-type: inline-size;
+}
+.smap-shell .ladder-head .nm {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.smap-period {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+.tw-frame[data-tool='sessionMap'] .tw-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn.smap-act {
+  padding: 0 8px;
+  color: var(--text-2);
+}
+.btn.smap-act:is(:hover, [aria-expanded='true']) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.btn.smap-act[aria-pressed='true'] {
+  background: var(--surface-selected);
+  color: var(--text);
+}
+@container (width < 800px) {
+  .btn.smap-act {
+    width: var(--control-h);
+    padding: 0;
+  }
+  .btn.smap-act .cap {
+    display: none;
+  }
+}
+@container (width <= 480px) {
+  .ladder-head:has(.head-find) .smap-period {
+    display: none;
+  }
+}
+
+.smap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  container: smap / inline-size;
+  outline: none;
+  background: var(--panel);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.smap:focus-visible {
+  box-shadow: none;
+}
+.smap-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+  isolation: isolate;
+}
+.smap-grow {
+  flex: 1;
+  min-width: 0;
+}
+.smap-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 48px;
+  padding: 0 16px;
+}
+.smap-bar .seg {
+  flex: none;
+}
+.btn.smap-without {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn.smap-without[aria-pressed='true'] {
+  background: var(--surface-selected);
+  box-shadow: inset 0 0 0 1px var(--sel-ring);
+}
+
+.smap-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-top: 1px solid var(--border);
+}
+.smap-foot .btn {
+  color: var(--text-2);
+}
+.smap-foot .btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.smap-foot .btn:disabled {
+  opacity: var(--disabled-opacity);
+}
+.smap-sum {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+.smap-sum > span + span::before {
+  content: '\00a0·\00a0';
+}
+.btn.smap-tohub {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 8px;
+  padding: 0 8px;
+}
+.smap-tohub .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn.smap-zoom {
+  min-width: 48px;
+  padding: 0 6px;
+  font-size: var(--fs-label);
+}
+@container smap (width <= 610px) {
+  .smap-bar {
+    min-height: 40px;
+    padding: 0 10px;
+  }
+  .smap-foot {
+    padding: 0 8px;
+  }
+  .smap-sum .wide {
+    display: none;
+  }
+  .smap-sum .wide + span::before {
+    content: none;
+  }
+}
+@container smap (width <= 440px) {
+  .smap-bar .seg button {
+    padding: 4px 8px;
+  }
+  .smap-sum,
+  .smap-foot .smap-keysbtn {
+    display: none;
+  }
+  .btn.smap-tohub {
+    margin-left: 0;
+  }
+}
+
+.smap-notice {
+  position: absolute;
+  z-index: 6;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 4px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-3);
+  background: var(--card);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.smap-notice[hidden] {
+  display: none;
+}
+.smap-notice:has(.btn) {
+  padding-right: 4px;
+}
+
+.smap-keys {
+  position: absolute;
+  z-index: 7;
+  right: 12px;
+  bottom: 12px;
+  width: min(332px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-4);
+  background: var(--card);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+}
+.smap-keys-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.smap-keys h2 {
+  margin: 0;
+  font-size: var(--fs-h4);
+  font-weight: var(--fw-semibold);
+}
+.smap-keys dl {
+  margin: 0;
+  padding: 8px 16px 12px;
+}
+.smap-keys dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.smap-keys dd {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin: 0;
+}
+
+.smap-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 40px;
+  pointer-events: none;
+}
+.smap-empty .btn {
+  pointer-events: auto;
+}
+.smap-empty p {
+  max-width: 332px;
+  margin: 16px 20px 20px;
+  color: var(--text);
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-medium);
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}
+.smap-empty svg {
+  width: 230px;
+  height: 120px;
+  overflow: visible;
+  color: var(--msg);
+}
+.smap-empty rect {
+  fill: var(--card);
+  stroke: var(--border-strong);
+}
+.smap-empty .route {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.smap-empty .stub {
+  stroke: var(--text-3);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.6;
+}

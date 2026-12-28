@@ -47,7 +47,7 @@ export const McpServerForm = forwardRef<
   const t = useT()
 
   const values: FormValues = { transport, command, args, url, description, envRows }
-  const canSave = canSubmit(name, values)
+  const canSave = canSubmit(name, values, initial.asks)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [opened] = useState(() => JSON.stringify([name, scope, values]))
   const dirty = JSON.stringify([name, scope, values]) !== opened
@@ -64,7 +64,7 @@ export const McpServerForm = forwardRef<
     if (!canSave || saving) return
     setSaving(true)
     setError(null)
-    onSave(name.trim(), buildConfig(values), scope).catch((e: unknown) => {
+    onSave(name.trim(), buildConfig(values, initial.asks), scope).catch((e: unknown) => {
       setError(saveError(e))
       setSaving(false)
     })
@@ -230,6 +230,9 @@ export const McpServerForm = forwardRef<
                   }
                 />
               </div>
+              {initial.asks?.optional.includes(r.key) && (
+                <span className="mcp-foptional">{t('settings.mcp.form.optional')}</span>
+              )}
               <button
                 type="button"
                 className="mcp-icon-btn"

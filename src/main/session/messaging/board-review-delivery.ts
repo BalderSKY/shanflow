@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { randomUUID } from 'crypto'
-import type { BoardReviewNote } from '@shared/protocol'
+import type { BoardReviewNote, PromptImage } from '@shared/protocol'
+import type { Ports } from '../../ports'
 import type { UnifiedQueue } from './message-queue'
 import type { UnavailableCheck } from './engine-unavailable'
 import type { MessageDelivery } from './message-delivery'
@@ -17,6 +18,11 @@ export interface BoardReviewDeliveryDeps {
   loop: PeerLoopGuard
   busy: (sessionId: string) => boolean
   unavailable: UnavailableCheck
+}
+
+export function boardReviewImages({ boards }: Pick<Ports, 'boards'>, { board }: { board?: BoardReviewNote }): PromptImage[] | undefined {
+  const images = board?.images?.flatMap(({ path }) => boards?.readImage(path) ?? [])
+  return images?.length ? images : undefined
 }
 
 const BOARD_FROM = { title: 'Board', project: '' }

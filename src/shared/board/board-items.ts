@@ -128,16 +128,19 @@ export function reorderBoardItem(step: BoardStep, command: Command<'reorder'>): 
   })
 }
 
+const tookLine = (step: BoardStep, item: BoardItem) => historyLine(step, item, 'Took it')
+
 export function takeBoardItem(step: BoardStep, command: Command<'take'>): BoardRuling {
   return withOpenItem(step, command.itemNumber, (item) => {
-    return heldByOther(step, item) ?? itemApplied(step, { ...item, holder: step.actor }, [historyLine(step, item, 'Took it')])
+    return heldByOther(step, item) ?? itemApplied(step, { ...item, holder: step.actor }, [tookLine(step, item)])
   })
 }
 
 export function giveUpBoardItem(step: BoardStep, command: Command<'give_up'>): BoardRuling {
   return withOpenItem(step, command.itemNumber, (item) => {
     if (!item.holder || !sameBoardActor(item.holder, step.actor)) return refuseBoard('not_holder')
-    return itemApplied(step, { ...item, holder: undefined }, [historyLine(step, item, 'Gave it up')])
+    const status = step.actor.kind === 'session' && item.status === 'in_progress' ? 'todo' : item.status
+    return itemApplied(step, { ...item, status, holder: undefined }, [historyLine(step, item, 'Gave it up')])
   })
 }
 
@@ -167,7 +170,9 @@ export function setBoardItemStatus(step: BoardStep, command: Command<'set_status
     if (over) return { refused: over }
     const block = blocked ? { blockedReason: command.reason?.trim(), blockedBy: step.actor } : BOARD_UNBLOCKED
     const line = historyLine(step, item, boardStatusAction(command.status), block.blockedReason)
-    return itemApplied(step, { ...item, status: command.status, ...block }, [line])
+    const takes = step.actor.kind === 'session' && command.status === 'in_progress' && !item.holder
+    const holder = takes ? step.actor : item.holder
+    return itemApplied(step, { ...item, status: command.status, holder, ...block }, takes ? [tookLine(step, item), line] : [line])
   })
 }
 

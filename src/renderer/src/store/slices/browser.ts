@@ -4,7 +4,7 @@ import type { ChromeExtensionStatus, InAppPlacement } from '@shared/protocol'
 import type { State } from '../types'
 import { browserOnScreen, browserShownId, panelOpen } from '../dock-visibility'
 import { browserSlot } from '../../components/browser/browserSlot'
-import type { EventHandlers, EventOf, Slice } from './kit'
+import type { EventHandlers, EventOf, Slice, StoreGet, StoreSet } from './kit'
 import { createExtensionAskSlice, extensionAskEvents, type ExtensionAskSlice } from './extension-ask'
 
 const api = window.api
@@ -14,6 +14,7 @@ export interface BrowserSlice extends ExtensionAskSlice {
   browserFloat: boolean
   browserPop: boolean
   browserFlash: number
+  browserDue: Record<string, string>
   chromeExtension: ChromeExtensionStatus | null
   browserOwnNames: Record<string, string>
 
@@ -27,12 +28,15 @@ export interface BrowserSlice extends ExtensionAskSlice {
   placeBrowser(at: BrowserPlacement): void
   openBrowserAtFront(): void
   openLinkInBrowser(sessionId: string, url: string): Promise<boolean>
+  openFileInBrowser(path: string): Promise<void>
   snapshotBrowserPage(pageId: string): Promise<void>
 }
 
 export type BrowserPlacement = InAppPlacement | 'popover'
 
 const revealBrowser = (s: State): void => s.summonTool('browser')
+
+export const browseHere = (s: State): State['openFileInBrowser'] | undefined => (s.activeId ? s.openFileInBrowser : undefined)
 
 let ownNamesOf = ''
 
@@ -42,6 +46,7 @@ export const createBrowserSlice: Slice<BrowserSlice> = (set, get, store) => ({
   browserFloat: false,
   browserPop: false,
   browserFlash: 0,
+  browserDue: {},
   chromeExtension: null,
   browserOwnNames: {},
 
@@ -120,6 +125,11 @@ export const createBrowserSlice: Slice<BrowserSlice> = (set, get, store) => ({
     set((st) => ({ browserFlash: st.browserFlash + 1 }))
     return true
   },
+  openFileInBrowser: async (path) => {
+    const s = get()
+    if (s.activeId && (await s.openLinkInBrowser(s.activeId, path))) set({ glance: null })
+    else await api.openInBrowser(path)
+  },
   snapshotBrowserPage: async (pageId) => {
     const image = await api.browserSnapshot(pageId).catch(() => null)
     if (image) set({ pendingBrowserImage: { name: `browser-${pageId}.jpg`, image } })
@@ -128,19 +138,33 @@ export const createBrowserSlice: Slice<BrowserSlice> = (set, get, store) => ({
 
 export const browserEvents: EventHandlers<'browser.reveal' | 'chromeExtension.status' | 'extension.asked' | 'extension.closed'> = {
   ...extensionAskEvents,
-  'browser.reveal': (_set, get, e) => revealPage(get(), e),
+  'browser.reveal': (set, get, e) => revealPage(set, get(), e),
   'chromeExtension.status': (set, _get, e) => set({ chromeExtension: e.status })
 }
 
-function revealPage(s: State, e: EventOf<'browser.reveal'>): void {
-  if (s.activeId !== e.sessionId || inWindow(s, e.sessionId)) return
+function revealPage(set: StoreSet, s: State, e: EventOf<'browser.reveal'>): void {
+  const { sessionId, pageId } = e
+  if (inWindow(s, sessionId)) return
   if (e.user) {
-    if (browserOnScreen(s)) s.showBrowserPage(e.sessionId, e.pageId)
+    if (s.activeId === sessionId && browserOnScreen(s)) s.showBrowserPage(sessionId, pageId)
     return
   }
-  if (s.view !== 'session' || browserOnScreen(s)) return
+  if (s.activeId === sessionId && s.view === 'session') return showAgentPage(s, sessionId, pageId)
+  set({ browserDue: { ...s.browserDue, [sessionId]: pageId } })
+}
+
+export function showDueBrowser(set: StoreSet, get: StoreGet, sessionId: string): void {
+  const { [sessionId]: pageId, ...browserDue } = get().browserDue
+  if (!pageId) return
+  set({ browserDue })
+  const held = get().browserPages[sessionId]?.some((p) => p.id === pageId && p.control === 'agent')
+  if (held) showAgentPage(get(), sessionId, pageId)
+}
+
+function showAgentPage(s: State, sessionId: string, pageId: string): void {
+  if (inWindow(s, sessionId) || browserOnScreen(s)) return
   if (s.sideHidden) s.showSide()
-  if (!s.browserPop) s.showBrowserPage(e.sessionId, e.pageId)
+  if (!s.browserPop) s.showBrowserPage(sessionId, pageId)
   if (s.placements.browser === 'dock' && !s.browserPop) revealBrowser(s)
   else s.revealFacet('browser')
 }

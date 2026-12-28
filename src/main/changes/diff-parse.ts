@@ -5,6 +5,7 @@ import type { ChangeType, DiffLine, FileChange } from '@shared/protocol'
 export const DIFF = ['diff', '--no-ext-diff', '--no-color', '--src-prefix=a/', '--dst-prefix=b/']
 
 const MAX_DIFF_LINES = 600
+export const MAX_DIFFED_FILES = 200
 
 export const OMITTED: DiffLine = { type: 'hunk', text: '@@ … diff omitted — bulk change @@' }
 
@@ -76,7 +77,8 @@ export function isBinaryDiff(raw: string): boolean {
   return /^Binary files .* differ$/m.test(raw) || raw.includes('GIT binary patch')
 }
 
-export function fileChangeOf(path: string, changeType: ChangeType, raw: string, oldPath?: string): FileChange {
+export function fileChangeOf(path: string, changeType: ChangeType, diff: string | undefined, oldPath?: string): FileChange {
+  const raw = diff ?? ''
   const { hunks, additions, deletions, truncated } = parseUnifiedDiff(raw)
   const dir = dirname(path)
   return {
@@ -89,6 +91,7 @@ export function fileChangeOf(path: string, changeType: ChangeType, raw: string, 
     deletions,
     ...(isBinaryDiff(raw) ? { binary: true } : {}),
     ...(truncated ? { truncated: true } : {}),
+    ...(diff === undefined ? { unreadable: true } : {}),
     hunks
   }
 }

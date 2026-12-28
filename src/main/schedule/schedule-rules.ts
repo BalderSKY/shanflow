@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { PermissionMode, ScheduleDraft, ScheduledTask, ScheduleWhen } from '@shared/protocol'
+import type { AgentEngine, PermissionMode, ScheduleDraft, ScheduledTask, ScheduleWhen } from '@shared/protocol'
+import { agentMode, modeOnto, startMode } from '@shared/modes'
 import { nextFire, REPEAT_LIFETIME_MS, validateWhen } from '@shared/schedule-time'
 import type { ScheduleLauncher } from '../ports'
 import { ScheduleError, type SavePlan, type SaveSource } from './schedule-types'
@@ -85,18 +86,25 @@ function runsBeforeEnd(task: ScheduledTask): boolean {
   return first !== null && task.expiresAt !== undefined && first < task.expiresAt
 }
 
+function wantedMode(engine: AgentEngine, { permissionMode }: ScheduleDraft, before: ScheduledTask | undefined, source: SaveSource): PermissionMode | undefined {
+  const saved = before?.permissionMode && modeOnto(before.engine ?? 'claude', engine, before.permissionMode)
+  if (!permissionMode) return saved
+  return source === 'agent' ? agentMode(engine, permissionMode, saved) : permissionMode
+}
+
 function newSessionPlan(common: ScheduledTask, draft: ScheduleDraft, source: SaveSource, ctx: PlanContext): SavePlan {
   const { before } = ctx
   const defaults = ctx.launcher.projectDefaults(draft.projectId, draft.engine ?? before?.engine)
   if (!defaults) throw new ScheduleError(PROJECT_GONE, 'not-found')
-  const wanted = draft.permissionMode ?? before?.permissionMode ?? defaults.permissionMode
+  const engine = draft.engine ?? before?.engine ?? defaults.engine
+  const wanted = wantedMode(engine, draft, before, source) ?? defaults.permissionMode
   const bypassDropped = source === 'agent' && wanted === 'bypass'
   const task: ScheduledTask = {
     ...common,
-    engine: draft.engine ?? before?.engine ?? defaults.engine,
+    engine,
     model: draft.model ?? before?.model ?? defaults.model,
     effort: draft.effort ?? before?.effort ?? defaults.effort,
-    permissionMode: bypassDropped ? agentFallbackMode(defaults.permissionMode) : wanted
+    permissionMode: bypassDropped ? startMode(engine, agentFallbackMode(defaults.permissionMode)) : wanted
   }
   return { task, before, bypassDropped }
 }

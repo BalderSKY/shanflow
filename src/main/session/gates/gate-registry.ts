@@ -87,6 +87,7 @@ export class GateRegistry {
     this.broker = new PermissionBroker(emit, status, policies, sessions, {
       expiry,
       acceptEdits: extras.acceptEdits,
+      inClaudeAsk: extras.inClaudeAsk,
       record: (id, entry) => this.recordSettled(id, entry)
     })
     this.cardGrants = this.broker.grants

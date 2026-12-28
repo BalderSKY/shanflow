@@ -4,30 +4,29 @@ import { codexAgentSessionId, codexThreadId } from '@shared/codex'
 import { logger } from '../platform/logger'
 import type { ExternalSession, ForkFate, HistoryReadOpts, RewindFate, SettledEntry } from '../ports'
 import type { GuidedThreads } from './adopted-threads'
-import { classifyRpcError, codexNotInstalled, CodexUnavailableError, errorCode, type RpcErrorKind } from './errors'
+import { codexNotInstalled, CodexUnavailableError, ConversationUnknownError, errorCode, errorText } from './errors'
+import { threadUnknown } from './gone-thread'
 import type { TurnWorkStore } from './m3-seams'
 import { reopenFill } from './reopen-fill'
 import { codexSessionsDir, watchRollouts } from './rollout-watch'
 import { asyncSettled } from './async-questions'
-import { answeredByTurn, historyFromTurns, type ReplayCtx } from './replay'
-import type { Thread } from './server/protocol/v2/Thread'
-import type { ThreadTurnsListResponse } from './server/protocol/v2/ThreadTurnsListResponse'
+import { answeredByTurn, historyFromTurns } from './replay'
 import type { Turn } from './server/protocol/v2/Turn'
-import { REPLY_TOO_LARGE, RpcError, type RpcConnection } from './server/rpc'
+import { RpcError, type RpcConnection } from './server/rpc'
 import { spawnedChildren } from './subagent-cards'
 import type { CodexThreadCatalog } from './thread-catalog'
-import { CodexSubAgentHistory, type ChildReads, type SubAgentTree } from './subagent-history'
+import { CodexSubAgentHistory, type SubAgentTree } from './subagent-history'
 import { CodexThreadRewind } from './thread-rewind'
+import { MAX_HISTORY, ThreadTurnsReader, type RootTurns } from './thread-turns-reader'
 
 export interface CodexThreadsAccess {
   rpc(): Promise<RpcConnection>
   markUnloaded(threadId: string): void
+  quietCommands(threadId: string): void
   settle(threadId: string, timeoutMs: number): Promise<void>
   rootRead(turns: readonly Turn[]): void
   turnLive(threadId: string): boolean
 }
-
-type RootTurns = Pick<Thread, 'cwd' | 'turns'>
 
 export interface CodexSidecars {
   interruptedPartials: (agentSessionId: string) => Record<string, string>
@@ -40,21 +39,16 @@ interface RootChildren {
   children: string[]
 }
 
-export const MAX_HISTORY = 2000
-const TURNS_PAGE = 50
 const ROOT_CACHE = 16
 const DELETE_SETTLE_MS = 3000
-const READ_FALLBACK: ReadonlySet<RpcErrorKind> = new Set(['not-loaded', 'not-found'])
-const NO_HISTORY: ReadonlySet<RpcErrorKind> = new Set(['no-rollout', 'not-found', 'not-loaded'])
 
 type ThreadCall = (rpc: RpcConnection, threadId: string) => Promise<unknown>
 
 const log = logger('codex/history')
 
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
-
 export class CodexTranscripts {
   private readonly roots = new Map<string, RootChildren>()
+  private readonly shown = new Set<string>()
   private readonly trees = new Map<string, Promise<SubAgentTree>>()
   private readonly subAgents = new CodexSubAgentHistory((id) => this.access.turnLive(id))
   private readonly rewinds: CodexThreadRewind
@@ -68,6 +62,10 @@ export class CodexTranscripts {
     this.rewinds = new CodexThreadRewind(access, turnWork, sidecars.guidedThreads)
   }
 
+  public hadMessages(threadId: string): boolean {
+    return this.shown.has(threadId) || Object.keys(this.turnWork?.read(codexAgentSessionId(threadId)) ?? {}).length > 0
+  }
+
   public async getHistory(agentSessionId: string, opts: HistoryReadOpts = {}): Promise<HistoryPage> {
     const threadId = codexThreadId(agentSessionId)
     try {
@@ -75,6 +73,7 @@ export class CodexTranscripts {
       const partials = this.sidecars.interruptedPartials(agentSessionId)
       const root = await reader.root(threadId, partials, opts.all === true)
       this.remember(agentSessionId, root)
+      if (root.turns.length) this.shown.add(threadId)
       const childOutcomes = await this.subAgents.outcomes(root.turns, reader)
       const work = this.turnWork && { ...this.turnWork.read(agentSessionId), ...this.turnWork.running?.(agentSessionId) }
       const records = this.sidecars.answeredQuestions?.(agentSessionId) ?? []
@@ -92,7 +91,7 @@ export class CodexTranscripts {
       if (!readsAsEmpty(err)) throw err
       log.warn(`history of ${threadId} reads as empty: ${errorText(err)}`)
       this.remember(agentSessionId, { cwd: '', turns: [] })
-      return { items: [], missing: true }
+      return { items: [], missing: this.hadMessages(threadId) ? 'gone' : true }
     }
   }
 
@@ -140,6 +139,7 @@ export class CodexTranscripts {
 
   public archive(agentSessionId: string): Promise<void> {
     return this.bestEffort('thread/archive', agentSessionId, async (rpc, threadId) => {
+      this.access.quietCommands(threadId)
       await rpc.request('thread/archive', { threadId })
       this.access.markUnloaded(threadId)
     })
@@ -211,70 +211,8 @@ export class CodexTranscripts {
   }
 }
 
-class ThreadTurnsReader implements ChildReads {
-  public constructor(private readonly rpc: RpcConnection) {}
-
-  public async root(threadId: string, partials: Record<string, string>, full: boolean): Promise<RootTurns> {
-    try {
-      const { thread } = await this.rpc.request('thread/read', { threadId })
-      return { cwd: thread.cwd, turns: await this.paged(threadId, full ? undefined : { cwd: thread.cwd, partials }) }
-    } catch (err) {
-      if (!READ_FALLBACK.has(classifyRpcError(err))) throw err
-      log.info(`paged read of ${threadId} failed: ${errorText(err)}; reading the rollout instead`)
-      const { thread } = await this.rpc.request('thread/read', { threadId, includeTurns: true })
-      return { cwd: thread.cwd, turns: thread.turns }
-    }
-  }
-
-  public async turns(threadId: string): Promise<Turn[]> {
-    try {
-      return await this.paged(threadId, undefined)
-    } catch (err) {
-      if (!READ_FALLBACK.has(classifyRpcError(err))) throw err
-      return (await this.rpc.request('thread/read', { threadId, includeTurns: true })).thread.turns
-    }
-  }
-
-  public async thread(threadId: string): Promise<Thread> {
-    return (await this.rpc.request('thread/read', { threadId })).thread
-  }
-
-  public async lastTurn(threadId: string): Promise<Turn | undefined> {
-    const page = await this.rpc.request('thread/turns/list', { threadId, itemsView: 'full', sortDirection: 'desc', limit: 1 })
-    return page.data[0]
-  }
-
-  private async paged(threadId: string, cap: ReplayCtx | undefined): Promise<Turn[]> {
-    const pages: Turn[][] = []
-    let count = 0
-    let cursor: string | null = null
-    let limit = TURNS_PAGE
-    do {
-      const read = await this.page(threadId, cursor, limit)
-      const page: ThreadTurnsListResponse = read.page
-      limit = read.limit
-      const turns = [...page.data].reverse()
-      pages.push(turns)
-      if (cap) count += historyFromTurns(turns, cap).length
-      cursor = page.nextCursor
-    } while (cursor !== null && (!cap || count <= MAX_HISTORY))
-    return pages.reverse().flat()
-  }
-
-  private async page(threadId: string, cursor: string | null, limit: number): Promise<{ page: ThreadTurnsListResponse; limit: number }> {
-    try {
-      const params = { threadId, itemsView: 'full', sortDirection: 'desc', limit, ...(cursor !== null ? { cursor } : {}) } as const
-      return { page: await this.rpc.request('thread/turns/list', params), limit }
-    } catch (err) {
-      if (limit === 1 || !(err instanceof RpcError) || err.code !== REPLY_TOO_LARGE) throw err
-      return this.page(threadId, cursor, Math.max(1, Math.floor(limit / 10)))
-    }
-  }
-}
-
 function readsAsEmpty(err: unknown): boolean {
-  if (err instanceof CodexUnavailableError) return false
-  return NO_HISTORY.has(classifyRpcError(err))
+  return err instanceof ConversationUnknownError || threadUnknown(err)
 }
 
 function capped(items: HistoryItem[]): HistoryPage {

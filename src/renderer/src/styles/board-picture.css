@@ -1,0 +1,47 @@
+/* Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0. */
+.bd-pics {
+  --pic: 56px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.bd-picture {
+  position: relative;
+  display: inline-flex;
+}
+.bd-pic {
+  width: var(--pic);
+  height: var(--pic);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-ctl);
+  background: var(--card-2) center / cover;
+  cursor: zoom-in;
+}
+.bd-pic:hover {
+  border-color: var(--text-3);
+}
+.bd-pic-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text);
+  opacity: 0;
+  cursor: pointer;
+}
+.bd-pic-x svg {
+  width: 10px;
+  height: 10px;
+}
+.bd-picture:is(:hover, :focus-within) > .bd-pic-x {
+  opacity: 1;
+}

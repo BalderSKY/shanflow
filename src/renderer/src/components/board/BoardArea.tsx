@@ -1,99 +1,126 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Board } from '@shared/protocol'
-import { boardItemByNumber, boardTopicCount } from '@shared/board/board-read'
-import { layoutRect } from '../../fontScale'
+import { boardItemByNumber } from '@shared/board/board-read'
+import { docZoom } from '../../fontScale'
 import type { MenuPos } from '../sidebar/RailMenu'
-import { boardShapeFor, type BoardShape } from './board-cards'
-import { boardFilterTopic } from './board-filter'
-import { boardShown } from './board-rows'
-import { onBoardAreaKey, onBoardCardKey } from './board-keys'
-import { BoardCardMenu } from './BoardCardMenu'
-import { BoardDoneList } from './BoardDoneList'
-import { BoardDragGhost } from './BoardDragGhost'
-import { BoardRows } from './BoardRows'
-import { BoardColumns, BoardList } from './BoardStages'
-import { useBoardDrag } from './useBoardDrag'
+import type { BoardShape } from './board-cards'
+import { boardClosedMatching, type BoardFilter } from './board-filter'
 import { useBoard, useBoardHost } from './board-host'
+import { onBoardKey } from './board-keys'
+import { useBoardFilter, useBoardLayout } from './board-layout'
+import { boardListBy, boardTree } from './board-tree'
+import type { BoardShown } from './board-rows'
+import { BoardCardMenu } from './BoardCardMenu'
 import { useCardMotion } from './useCardMotion'
-import { FADE_OTHER_TOPICS } from './board-topic-rest'
-import { useT } from '../../i18n'
+import { ROW_GUESS } from './BoardRowList'
 
-function useBoardShape(ref: React.RefObject<HTMLElement | null>, guess: BoardShape): BoardShape {
-  const [shape, setShape] = useState(guess)
+const entryOf = (e: React.SyntheticEvent): HTMLElement | null => (e.target as Element).closest<HTMLElement>('.bd-entry[data-n]')
+
+function useKeptScroll(ref: React.RefObject<HTMLElement | null>, shape: BoardShape, by: string): () => void {
+  const { scroll } = useBoardLayout()
+  const filter = useBoard((s) => s.boardFilter)
+  const last = useRef({ filter, by })
   useLayoutEffect(() => {
     const el = ref.current!
-    const measure = (): void => {
-      const w = layoutRect(el).width
-      if (w > 0) setShape(boardShapeFor(w))
+    if (last.current.filter !== filter || last.current.by !== by) scroll.forget()
+    last.current = { filter, by }
+    const { left, top } = scroll.at(shape)
+    el.scrollLeft = left
+    el.scrollTop = top
+  }, [ref, scroll, shape, filter, by])
+  return () => {
+    const { scrollLeft: left, scrollTop: top } = ref.current!
+    scroll.keep(shape, { left, top })
+  }
+}
+
+function rowHeight(area: HTMLElement): number {
+  const rows = [...area.querySelectorAll<HTMLElement>('.bd-entry')]
+  return rows.reduce((sum, row) => sum + row.offsetHeight, 0) / rows.length || ROW_GUESS
+}
+
+const VIEW_TRIES = 30
+const STILL_FRAMES = 4
+const FRAME_MS = 16
+
+interface ListSpot {
+  readonly group: number
+  readonly row: number
+}
+
+function spotOf(board: Board, filter: BoardFilter, open: number | null): ListSpot | null {
+  const lists = filter.closed ? [boardClosedMatching(board, filter)] : boardTree(board, filter).groups.map((g) => g.items)
+  const group = lists.findIndex((items) => items.some((i) => i.number === open))
+  return group < 0 ? null : { group, row: lists[group]!.findIndex((i) => i.number === open) }
+}
+
+function useOpenInView(ref: React.RefObject<HTMLElement | null>, board: Board, by: string): void {
+  const open = useBoard((s) => s.boardItemOpen)
+  const filter = useBoardFilter(board)
+  const spot = useRef<ListSpot | null>(null)
+  useLayoutEffect(() => {
+    spot.current = open === null ? null : spotOf(board, filter, open)
+  })
+  useLayoutEffect(() => {
+    const el = ref.current!
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const look = (tries: number, still = 0): void => {
+      const row = el.querySelector<HTMLElement>('.bd-entry[aria-current]')
+      if (!spot.current || !tries || still === STILL_FRAMES) return
+      const list = el.querySelectorAll('.bd-group, .bd-tree.closed')[spot.current.group]
+      if (row) row.scrollIntoView?.({ block: 'nearest' })
+      else if (list) el.scrollTop += (list.getBoundingClientRect().top - el.getBoundingClientRect().top) / docZoom() + spot.current.row * rowHeight(el)
+      timer = setTimeout(() => look(tries - 1, row ? still + 1 : 0), FRAME_MS)
     }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
-  return shape
+    if (open !== null) timer = setTimeout(() => look(VIEW_TRIES), 0)
+    return () => clearTimeout(timer)
+  }, [ref, open, by])
 }
 
-const cardOf = (e: React.SyntheticEvent): HTMLElement | null => (e.target as Element).closest<HTMLElement>('.bd-card[data-n]')
-
-function StagesView({ board, shape }: { board: Board; shape: BoardShape }) {
-  const t = useT()
-  const host = useBoardHost()
-  const shown = boardShown(board, shape, useBoard((s) => s.boardFilter))
-  const { topic, groups, rows, finished, bare } = shown
-  const drag = useBoardDrag(board, shape, rows !== null)
-  const held = rows && drag.dragging !== null && boardItemByNumber(board, drag.dragging)
-  if (bare)
-    return (
-      <div className="bd-bare" role="status">
-        {t(topic && !boardTopicCount(board, topic.id).total ? 'board.empty.none' : 'board.filter.noMatches')}
-      </div>
-    )
-  const Shape = shape === 'columns' ? BoardColumns : BoardList
-  const keyRows = rows ? rows.filter((r) => !r.folded).map((r) => r.groups) : [groups]
-  return (
-    <div className="bd-stages" onKeyDown={(e) => onBoardCardKey(e, { surface: host.store.getState(), board, rows: keyRows, finished: finished ?? [], shape })}>
-      {rows ? <BoardRows board={board} shown={shown} rows={rows} drag={drag} /> : <Shape board={board} shown={shown} drag={drag} />}
-      {held && <BoardDragGhost board={board} item={held} drag={drag} />}
-    </div>
-  )
+export interface BoardAreaProps {
+  board: Board
+  shape: BoardShape
+  shown?: BoardShown | undefined
+  children: ReactNode
 }
 
-export function BoardArea({ board, guess = 'list' }: { board: Board; guess?: BoardShape }) {
+export function BoardArea({ board, shape, shown, children }: BoardAreaProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const shape = useBoardShape(ref, guess)
-  const view = useBoard((s) => s.boardView)
   const host = useBoardHost()
-  const openBoardItem = useBoard((s) => s.openBoardItem)
+  const layout = useBoardLayout()
+  const { setArea } = layout
+  const filter = useBoardFilter(board)
   const [menu, setMenu] = useState<{ itemNumber: number; pos: MenuPos } | null>(null)
   const menuItem = menu && boardItemByNumber(board, menu.itemNumber)
-  const topicId = useBoard((s) => boardFilterTopic(board, s.boardFilter)?.id)
-  const query = useBoard((s) => s.boardFilter.query)
+  const by = boardListBy(board)
+  const keepScroll = useKeptScroll(ref, shape, by)
+  useOpenInView(ref, board, by)
   useCardMotion(ref, board.items)
   useLayoutEffect(() => {
-    ref.current!.scrollTop = 0
-    ref.current!.scrollLeft = 0
-  }, [topicId, query])
+    setArea(ref.current)
+    return () => setArea(null)
+  }, [setArea])
   return (
     <div
       ref={ref}
       className={`bd-area ${shape}`}
+      onScroll={keepScroll}
       onClick={(e) => {
-        const card = cardOf(e)
-        if (card) openBoardItem(Number(card.dataset['n']))
+        const entry = entryOf(e)
+        if (entry) layout.openItem(Number(entry.dataset['n']))
       }}
-      onKeyDown={(e) => onBoardAreaKey(e, host.store.getState(), view === 'done', (itemNumber, pos) => setMenu({ itemNumber, pos }))}
-      {...FADE_OTHER_TOPICS}
+      onKeyDown={(e) =>
+        onBoardKey(e, { surface: host.store.getState(), board, filter, shown, open: layout.openItem, openMenu: (itemNumber, pos) => setMenu({ itemNumber, pos }) })
+      }
       onContextMenu={(e) => {
-        const card = cardOf(e)
-        if (!card) return
+        const entry = entryOf(e)
+        if (!entry) return
         e.preventDefault()
-        setMenu({ itemNumber: Number(card.dataset['n']), pos: { x: e.clientX, y: e.clientY } })
+        setMenu({ itemNumber: Number(entry.dataset['n']), pos: { x: e.clientX, y: e.clientY } })
       }}
     >
-      {view === 'done' ? <BoardDoneList board={board} /> : <StagesView board={board} shape={shape} />}
+      {children}
       {menuItem && <BoardCardMenu board={board} item={menuItem} pos={menu.pos} onClose={() => setMenu(null)} />}
     </div>
   )

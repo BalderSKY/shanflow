@@ -69,9 +69,8 @@ export function boardRowWords(t: T, facts: BoardRowFacts): BoardRowWords {
     case 'note':
     case 'removeOutput':
       return { sentence: richT(t, `thread.board.${facts.act}`, { item: chip(facts.item) }), tail: facts.stage }
-    case 'approve':
-    case 'sendBack':
-      return { sentence: richT(t, `thread.board.${facts.act}`, { item: chip(facts.item) }, { stage: facts.stage }) }
+    case 'approval':
+      return { sentence: richT(t, `thread.board.${facts.did}`, { item: chip(facts.item) }, { stage: facts.stage }) }
     case 'finish':
       return { sentence: richT(t, 'thread.board.finish', { item: chip(facts.item) }, { stage: facts.stage }), ...waitWords(t, facts.waits) }
     case 'skip':

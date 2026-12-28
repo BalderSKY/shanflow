@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { ReactNode } from 'react'
+import { capsOf, sessionEngine } from '@shared/engines'
 import { useStore } from '../../store'
 import type { Aside } from '../../store/types'
 import { keyTip } from '../lib/chords'
@@ -26,6 +27,7 @@ export interface AsideHeadParts {
 export function useAsideHead(inAside: boolean, aside: Aside | undefined): AsideHeadParts {
   const t = useT()
   const openNewAside = useStore((s) => s.openNewAside)
+  const readOnly = useStore((s) => capsOf(sessionEngine(s.sessions.find((x) => x.id === s.activeId) ?? {})).keepsReadOnly)
   const title = inAside ? (
     <span className="ax-title q">{aside ? <AsideName aside={aside} /> : t('thread.aside.new')}</span>
   ) : (
@@ -38,5 +40,5 @@ export function useAsideHead(inAside: boolean, aside: Aside | undefined): AsideH
       <PlusGlyph />
     </button>
   )
-  return { title, meta: inAside ? undefined : <ReadOnly />, actions }
+  return { title, meta: inAside || !readOnly ? undefined : <ReadOnly />, actions }
 }

@@ -5,6 +5,7 @@ import { SECRET_MASK } from '@shared/question-mask'
 import { FactDot } from '../../lib/FactDot'
 import { DcRecord } from './DecisionCard'
 import { AnswerCard } from './AnswerCard'
+import { cancelledNote } from './approval-copy'
 import { getT, useT } from '../../../i18n'
 
 export type QuestionItem = Extract<ThreadItem, { role: 'question' }>
@@ -53,7 +54,7 @@ export function QuestionRecords({ item }: { item: QuestionItem }) {
     </div>
   )
   if (item.status === 'cancelled')
-    return closed(t(item.cancelReason === 'resolved' ? 'thread.approval.closedByCodex' : 'thread.approval.cancelledTurnEnded'))
+    return closed(cancelledNote(item.cancelReason))
   const { answers } = item
   if (!answers) return closed(t(answers === undefined ? 'thread.question.answeredInReply' : 'thread.elicit.dismissed'))
   return <AnswerCard questions={item.questions} answers={answers} at={item.at} />

@@ -10,11 +10,12 @@ import { REVIEW_RUNGS } from '../review/placement'
 import { TERMINAL_MODES } from '../dock/terminal/terminalTool'
 import { TASKS_MODES } from '../agents/tasks-modes'
 import { BOARD_MODES } from '../board/board-modes'
+import { SESSION_MAP_MODES } from '../session-map/session-map-modes'
 import type { Row } from './commandRows'
 
 type AppState = ReturnType<typeof useStore.getState>
 
-type PlacedTool = RailTarget | 'board'
+type PlacedTool = RailTarget | 'board' | 'sessionMap'
 
 interface Placed {
   tool: PlacedTool
@@ -35,11 +36,13 @@ const PLACED: readonly Placed[] = [
   { tool: 'changes', modes: REVIEW_RUNGS.filter((m) => m !== 'window'), place: (s, m) => s.placeChanges(inApp(m), null) },
   { tool: 'terminal', modes: TERMINAL_MODES.filter((m) => m !== 'bottom'), place: (s, m) => s.placeTerminal(m) },
   { tool: 'tasks', modes: TASKS_MODES, place: (s, m) => s.placeTasks(m) },
-  { tool: 'board', modes: BOARD_MODES, place: (s, m) => s.placeBoard(m) }
+  { tool: 'board', modes: BOARD_MODES, place: (s, m) => s.placeBoard(m) },
+  { tool: 'sessionMap', modes: SESSION_MAP_MODES, place: (s, m) => s.placeSessionMap(m) }
 ]
 
 function toolName(tool: PlacedTool): string {
   if (tool === 'tasks') return getT()('chrome.palette.backgroundTasks')
+  if (tool === 'sessionMap') return getT()('session-map.title')
   return tool === 'board' ? getT()('board.title') : RAIL_LABEL[tool]
 }
 

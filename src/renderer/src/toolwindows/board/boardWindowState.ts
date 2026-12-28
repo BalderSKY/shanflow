@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { create } from 'zustand'
 import { asProjectId, type Board, type ProjectId, type ToolPush } from '@shared/protocol'
-import { openBoardTopicUnfiltered } from '../../components/board/board-act'
+import { linkedBoardItem, openBoardTopic } from '../../components/board/board-act'
 import { boardWithChange, openItemAfterChange } from '../../components/board/board-change'
-import { NO_BOARD_FILTER } from '../../components/board/board-filter'
+import { NO_BOARD_FILTER, boardFilterWith } from '../../components/board/board-filter'
 import type { BoardHostState } from '../../components/board/board-host'
 
 export interface BoardWindowState extends BoardHostState {
@@ -19,18 +19,16 @@ export const useBoardWindow = create<BoardWindowState>((set, get) => ({
   sessions: [],
   boardItemOpen: null,
   boardFilter: NO_BOARD_FILTER,
-  boardView: 'board',
   boardForm: null,
   boardNotice: null,
-  openBoardItem: (boardItemOpen) => set({ boardItemOpen, boardNotice: null, ...(boardItemOpen === null ? {} : { boardView: 'board' as const }) }),
-  setBoardFilter: (patch) => set({ boardFilter: { ...get().boardFilter, ...patch } }),
-  setBoardView: (boardView) => set({ boardView }),
+  openBoardItem: (boardItemOpen) => set({ boardItemOpen, boardNotice: null }),
+  setBoardFilter: (patch) => set({ boardFilter: boardFilterWith(get().boardFilter, patch) }),
   setBoardForm: (boardForm) => set({ boardForm }),
   clearBoardNotice: () => set({ boardNotice: null }),
-  askBoard: async (command) => {
+  askBoard: async (command, images) => {
     set({ boardNotice: null })
     const projectId = get().projectId
-    return projectId ? window.api.boardApply(projectId, command) : undefined
+    return projectId ? window.api.boardApply(projectId, command, images) : undefined
   },
   actOnBoard: async (command) => {
     const result = await get().askBoard(command)
@@ -72,7 +70,7 @@ export function applyBoardPush(push: ToolPush): void {
     set({ ...useBoardWindow.getInitialState(), projectId })
     return hydrate(projectId)
   }
-  if (push.kind === 'open') return 'topicId' in push ? openBoardTopicUnfiltered(get(), push.topicId) : get().openBoardItem(push.itemNumber)
-  const board = get().board
+  const { board, boardFilter } = get()
+  if (push.kind === 'open') return 'topicId' in push ? openBoardTopic(get(), push.topicId) : set(linkedBoardItem(board, boardFilter, push.itemNumber))
   if (board) set({ board: boardWithChange(board, push.change), boardItemOpen: openItemAfterChange(board, push.change, get().boardItemOpen) })
 }

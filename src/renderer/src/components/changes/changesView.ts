@@ -14,8 +14,15 @@ export interface ChangesTreeView {
 
 function branchEmpty(branchChanges: BranchChanges | null, base: string, branch: string | undefined, t: T): string {
   const none = t('review.empty.noDifferences', { base })
+  if (branchChanges?.summary.unreadable) return t('review.empty.unreadable')
   if (branchChanges?.mergeBase != null) return none
   return reviewEmptyLine({ branchScoped: true, workingSummary: null, fileCount: 0, branchChanges, base, branch }, t) ?? none
+}
+
+function workingEmpty(changes: ChangesSummary | undefined, isolatedClean: boolean, t: T): string {
+  if (changes && !changes.isGit) return t('review.empty.notRepo')
+  if (changes?.unreadable) return t('review.empty.unreadable')
+  return t(isolatedClean ? 'review.empty.worktreeClean' : 'review.empty.noChangesHere')
 }
 
 export function changesTreeView(input: {
@@ -32,16 +39,12 @@ export function changesTreeView(input: {
   const turnScoped = !branchScoped && changesScope != null && changesScope.sessionId === activeId
   const files = turnScoped ? dockFiles.filter((f) => changesScope.paths.includes(f.path)) : dockFiles
   const hiddenByScope = turnScoped ? dockFiles.length - files.length : 0
-  const isolatedClean = !turnScoped && !branchScoped && worktree != null && changes?.isGit === true
+  const isolatedClean = !turnScoped && !branchScoped && worktree != null && changes?.isGit === true && !changes.unreadable
   const emptyMessage = turnScoped
     ? t('review.empty.turnFilesGone')
     : revScope.kind === 'branch'
       ? branchEmpty(branchChanges, revScope.base, revScope.branch, t)
-      : changes && !changes.isGit
-        ? t('review.empty.notRepo')
-        : isolatedClean
-          ? t('review.empty.worktreeClean')
-          : t('review.empty.noChangesHere')
+      : workingEmpty(changes, isolatedClean, t)
   return {
     files,
     hiddenByScope,

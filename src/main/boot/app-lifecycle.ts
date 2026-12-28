@@ -4,6 +4,7 @@ import type { AgentEvent, QuitFacts } from '@shared/protocol'
 import { createWindow, reopenMainWindow } from '../windows/main-window'
 import { wireCrashMessage } from '../windows/crash-message'
 import { keepAppWindowsUnzoomed } from '../windows/window-shared'
+import { keepFileRequestsHere } from '../windows/page-requests'
 import { logger } from '../platform/logger'
 
 const log = logger('quit')
@@ -90,6 +91,7 @@ export function registerAppLifecycle(deps: AppLifecycleDeps): AppLifecycle {
     }
   })
   app.whenReady().then(() => {
+    keepFileRequestsHere()
     createWindow()
     powerMonitor.on('shutdown', machineEnding)
     if (process.env.E2E_HEADLESS !== '1') deps.preWarmBoot()
@@ -134,7 +136,7 @@ export function registerAppLifecycle(deps: AppLifecycleDeps): AppLifecycle {
     if (deps.quit.reopens) app.relaunch()
     const usageSent = deps.quitting(ending ? 'shutdown' : 'user', deps.quitFacts().running > 0)
     const t = deps.shutdown
-    const codexGone = step('disposeManager', () => t.disposeManager())
+    const managerGone = step('disposeManager', () => t.disposeManager())
     step('closeAppTools', () => t.closeAppTools())
     step('disposeDiagramValidator', () => t.disposeDiagramValidator())
     step('stopLocalHistory', () => t.stopLocalHistory())
@@ -142,12 +144,12 @@ export function registerAppLifecycle(deps: AppLifecycleDeps): AppLifecycle {
     step('disposeSmartRuns', () => t.disposeSmartRuns())
     step('flushTimelineGloss', () => t.flushTimelineGloss())
     step('shutdownProviders', () => t.shutdownProviders())
-    const holds = [codexGone && 'the Codex app-server', usageSent && 'the last usage batch'].filter(Boolean)
+    const holds = [managerGone && 'the Codex app-server or a draft', usageSent && 'the last usage batch'].filter(Boolean)
     log.info(`[${process.pid}] will-quit: ${holds.length > 0 ? `holding for ${holds.join(' and ')}` : 'done'}`)
-    if (!codexGone && !usageSent) return
+    if (!managerGone && !usageSent) return
     draining = true
     e.preventDefault()
-    void Promise.allSettled([codexGone, usageSent]).finally(() => app.quit())
+    void Promise.allSettled([managerGone, usageSent]).finally(() => app.quit())
   })
 
   return { holdClose: () => !deps.quit.isConfirmed && opensSheet(deps.hasLiveWindow()), machineEnding }

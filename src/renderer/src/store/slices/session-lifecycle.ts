@@ -11,6 +11,7 @@ import type {
   Session,
   SessionSetup
 } from '@shared/protocol'
+import { NOTHING_TO_FORK } from '@shared/protocol'
 import { isUntitled, placeholderTitle } from '@shared/session-title'
 import type { ComposerDoc, HeldFile } from '../types'
 import { trace } from '../../components/lib/trace'
@@ -20,6 +21,7 @@ import { forkPoint } from '../fork-point'
 import { seedSendTrust } from './messaging'
 import { keptSessions } from '../kept-sessions'
 import { forgetSessions } from '../forget-sessions'
+import { draftsOf } from '../saved-drafts'
 import { sessionStatus } from '../session-status'
 import { sessionsForProject, shownTopIds } from '../session-sort'
 import { usage } from '../../usage'
@@ -119,8 +121,7 @@ async function startOnce(set: StoreSet, get: StoreGet, args: StartSessionArgs): 
     expanded: { ...s.expanded, [projectId]: true },
     threads: { ...s.threads, [session.id]: [] },
     historyState: { ...s.historyState, [session.id]: 'loaded' },
-    agentStack: [],
-    focusedPeerId: null
+    agentStack: []
   }))
   const staged = await stageHeld(session.id, held ?? [])
   const all = [...(files ?? []), ...staged.values()]
@@ -198,7 +199,7 @@ export async function refreshSessionsImpl(set: StoreSet, get: StoreGet): Promise
   const fresh = await api.listSessions(get().activeId ?? undefined)
   const listed = new Set(fresh.map((x) => x.id))
   const gone = new Set(before.filter((id) => !listed.has(id)))
-  forgetSessions(set, get, gone)
+  forgetSessions(set, get, gone, draftsOf)
   if (gone.size) set({ archivedSessions: await api.listArchivedSessions() })
   set((s) => {
     const sessions = keptSessions(s.sessions, fresh)
@@ -234,7 +235,8 @@ async function forkAndOpen(set: StoreSet, get: StoreGet, id: string, at: ForkAt 
   } catch (err) {
     const from = sessionEngineOf(get(), id)
     log.error(`fork.err from=${from} to=${engine ?? from}`, { sid: id, err: readable(err) })
-    if (engine) get().flashHint(readable(err), 6000)
+    if (readable(err).includes(NOTHING_TO_FORK)) get().flashHint(getT()('chrome.session.nothingToFork'), 6000)
+    else if (engine) get().flashHint(readable(err), 6000)
     else get().flashHint(getT()('chrome.session.forkFailed'), 4000)
     return
   } finally {

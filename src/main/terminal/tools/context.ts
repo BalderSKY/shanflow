@@ -19,6 +19,7 @@ export type TerminalAnswer = 'once' | 'deny'
 
 export interface TerminalToolDeps {
   modeOf(sessionId: string): PermissionMode | undefined
+  isReview(sessionId: string): boolean
   projectOf(sessionId: string): string | undefined
   rootOf(sessionId: string): string | undefined
   askTerminal(sessionId: string, ask: TerminalAsk, signal: AbortSignal): Promise<TerminalAnswer>

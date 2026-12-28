@@ -18,6 +18,7 @@ import type { KeyRoute } from '../guest-keys'
 import { insideRoot, webPage } from '../local-page'
 import { NetworkLog } from '../net/network-log'
 import { nextZoom } from '../page-zoom'
+import { guestUrl, shownUrl } from '../project-url'
 import { ElectronDownloads } from './downloads'
 import { ElectronGuestHandle } from './guest-handle'
 import { GuestHosts, type Admission } from './guest-hosts'
@@ -99,7 +100,7 @@ export class ElectronGuestHost implements GuestDriver, BrowserEmbedder {
 
   public load(pageId: string, url: string): void {
     const guest = this.guests.get(pageId)
-    if (guest) guest.loadURL(url).catch(() => {})
+    if (guest) guest.loadURL(guestUrl(this.owner?.pageFacts(pageId), url)).catch(() => {})
     else this.pending.set(pageId, url)
   }
 
@@ -174,14 +175,14 @@ export class ElectronGuestHost implements GuestDriver, BrowserEmbedder {
     }
     this.guests.set(pageId, guest)
     this.pageByGuest.set(guest.id, pageId)
-    const handle = new ElectronGuestHandle(guest, this.traffic)
+    const handle = new ElectronGuestHandle(guest, this.traffic, (url) => guestUrl(this.owner?.pageFacts(pageId), url))
     this.handles.set(pageId, handle)
     for (const done of this.waiters.get(pageId) ?? []) done(handle)
     this.waiters.delete(pageId)
     const history = guest.navigationHistory
     this.owner?.guestEvent(pageId, {
       kind: 'synced',
-      url: guest.getURL(),
+      url: shownUrl(guest.getURL()),
       title: guest.getTitle(),
       loading: guest.isLoading(),
       back: history.canGoBack(),
@@ -190,7 +191,7 @@ export class ElectronGuestHost implements GuestDriver, BrowserEmbedder {
     this.owner?.guestEvent(pageId, { kind: 'zoom', zoom: guest.getZoomFactor() })
     const pending = this.pending.get(pageId)
     this.pending.delete(pageId)
-    if (pending && pending !== guest.getURL()) guest.loadURL(pending).catch(() => {})
+    if (pending && pending !== shownUrl(guest.getURL())) this.load(pageId, pending)
   }
 
   private allows(guest: WebContents, url: string): boolean {

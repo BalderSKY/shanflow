@@ -4,6 +4,7 @@ import type { PermissionMode } from '@shared/protocol'
 import {
   CHROME_EXT_TOOL_PREFIX,
   isBoardTool,
+  isSessionMapTool,
   CROSS_AGENT_TOOL,
   START_WORKFLOW_TOOL,
   DELETE_SCHEDULE_TOOL,
@@ -23,6 +24,7 @@ import { isComputerTool } from '../../computer/tool-rows'
 import { CHECK_MERMAID_TOOL } from '../diagram-tool'
 import { PERMISSION_HELD, UNATTENDED_DENY } from '../../prompts/permission-waits'
 import type { PermissionOutcome, StartTurnParams } from '../types'
+import { leavesSandbox, reasonToShow } from './outside-sandbox'
 
 const APP_GATED = new Set([
   SEND_SESSION_TOOL,
@@ -75,10 +77,15 @@ function waitedOutNotice(toolName: string, outcome: Pick<PermissionOutcome, 'tim
 }
 
 function isSelfGated(toolName: string): boolean {
-  return isBrowserTool(toolName) || isTerminalTool(toolName) || isComputerTool(toolName) || toolName.startsWith(CHROME_EXT_TOOL_PREFIX) || isBoardTool(toolName)
+  const checks = [isBrowserTool, isTerminalTool, isComputerTool, isBoardTool, isSessionMapTool]
+  return toolName.startsWith(CHROME_EXT_TOOL_PREFIX) || checks.some((is) => is(toolName))
 }
 
-export function createCanUseTool(params: StartTurnParams, getPermissionMode: () => PermissionMode): CanUseTool {
+export function createCanUseTool(
+  params: StartTurnParams,
+  getPermissionMode: () => PermissionMode,
+  folderOf: (toolUseId: string) => string | undefined = () => undefined
+): CanUseTool {
   return async (toolName, input, options): Promise<PermissionResult> => {
     if (toolName === 'AskUserQuestion') {
       const answer = await params.askQuestion(input, options.toolUseID, options.signal)
@@ -118,8 +125,11 @@ export function createCanUseTool(params: StartTurnParams, getPermissionMode: () 
       input,
       danger: toolDanger(toolName, input),
       agentId: options.agentID,
-      escalationReason: options.decisionReason,
+      escalationReason: reasonToShow(options.decisionReason),
+      autoUnchecked: options.autoModeUnchecked,
       toolUseId: options.toolUseID,
+      cwd: folderOf(options.toolUseID),
+      outsideSandbox: await leavesSandbox(params.cwd, toolName, input),
       signal: options.signal
     })
     if (decision === 'allow') return { behavior: 'allow', updatedInput: input, decisionClassification: classification }

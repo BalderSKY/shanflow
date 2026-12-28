@@ -68,6 +68,8 @@ const ENGINE_SCHEDULER_OFF = { CLAUDE_CODE_DISABLE_CRON: '1' }
 
 const STARTUP_FAILURE_RESULTS = { CLAUDE_CODE_STARTUP_FAILURE_RESULTS: '1' }
 
+const UNCHECKED_ACTION_KEEPS_TURN_OK = { CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR: '1' }
+
 const NOT_FROM_LOGIN_SHELL = /^(ANTHROPIC_|CLAUDE|PWD$|OLDPWD$|SHLVL$|_$)/
 
 type LoginShellRead = () => Promise<NodeJS.ProcessEnv>
@@ -109,7 +111,8 @@ export function sdkSpawnEnv(
     ...extra,
     ...NATIVE_CROSS_SESSION_OFF,
     ...ENGINE_SCHEDULER_OFF,
-    ...STARTUP_FAILURE_RESULTS
+    ...STARTUP_FAILURE_RESULTS,
+    ...UNCHECKED_ACTION_KEEPS_TURN_OK
   }
   if (extra?.ANTHROPIC_AUTH_TOKEN) onlyProxyLogin(env)
   delete env.__CFBundleIdentifier

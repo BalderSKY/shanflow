@@ -6,6 +6,7 @@ import { filesRoot } from '../../store/files-root'
 import { copyText } from './clipboard'
 import { isCmdOrCtrl } from './keyboard'
 import { relativeTo } from './viewerPath'
+import { getT } from '../../i18n'
 
 export function openFileFromEvent(e: { metaKey: boolean; ctrlKey: boolean }, path: string, line?: number): void {
   const s = useStore.getState()
@@ -30,7 +31,7 @@ export async function openAtRef(
   at: { sessionId: string; ref: string; path: string; line?: number | undefined },
   e: { metaKey: boolean; ctrlKey: boolean } = PLAIN
 ): Promise<void> {
-  const text = await window.api.readFileAtRef(at.sessionId, at.ref, at.path)
+  const text = await window.api.readFileAtRef(at.sessionId, at.ref, at.path).catch(() => getT()('review.diff.unreadable'))
   if (text === null) openFileFromEvent(e, at.path, at.line)
   else openInlineFromEvent(e, `${at.path} · ${at.ref}`, { id: `${at.ref}:${at.path}`, text }, at.line)
 }

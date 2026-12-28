@@ -2,18 +2,17 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { Board, BoardItem } from '@shared/protocol'
-import { boardStageName } from '@shared/board/board-read'
 import { docZoom } from '../../fontScale'
-import { useRowDropWords } from './board-drop-words'
+import { useDropWords } from './board-drop-words'
 import type { BoardDrag } from './useBoardDrag'
 import { BoardCard } from './BoardCard'
 
 const HELD = { x: 24, y: 14 }
 const still = (): void => {}
 
-export function BoardDragGhost({ board, item, drag }: { board: Board; item: BoardItem; drag: BoardDrag }) {
+export function BoardDragGhost({ board, item, drag: { drop, over } }: { board: Board; item: BoardItem; drag: BoardDrag }) {
   const ref = useRef<HTMLDivElement>(null)
-  const words = useRowDropWords()
+  const words = useDropWords()
   useEffect(() => {
     const follow = (e: DragEvent): void => {
       const el = ref.current!
@@ -24,12 +23,11 @@ export function BoardDragGhost({ board, item, drag }: { board: Board; item: Boar
     document.addEventListener('dragover', follow)
     return () => document.removeEventListener('dragover', follow)
   }, [])
-  const { drop, over } = drag
-  const says = drop && over ? words(drop, boardStageName(board, item.stageId), boardStageName(board, over.stageId)) : ''
-  const tone = drop?.stage.kind === 'refused' ? ' no' : drop?.approves ? ' yes' : ''
+  const says = drop && over ? words(board, item, over, drop) : ''
+  const tone = drop?.stage.kind === 'refused' ? ' no' : drop?.stage.kind === 'approves' ? ' yes' : ''
   return createPortal(
     <div ref={ref} className="bd-ghost" aria-hidden="true">
-      <BoardCard board={board} item={item} selected={false} dragging={false} inRow onDragStart={still} />
+      <BoardCard board={board} item={item} dragging={false} onDragStart={still} />
       {says && <div className={`bd-say${tone}`}>{says}</div>}
     </div>,
     document.body

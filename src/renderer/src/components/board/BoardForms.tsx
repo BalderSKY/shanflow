@@ -1,13 +1,12 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useState } from 'react'
 import type { Board, BoardCommand, BoardItem } from '@shared/protocol'
-import { boardItemByNumber, boardStageById, boardStageName, nextBoardStage } from '@shared/board/board-read'
+import { boardItemByNumber, boardStageById, boardStageName, boardStageRecord, nextBoardStage } from '@shared/board/board-read'
 import type { BoardForm, BoardFormAt } from '../../store/slices/board-surface'
 import { useT } from '../../i18n'
 import { Field } from '../controls'
 import { ConfirmSheet } from '../sidebar/ConfirmSheet'
-import { useLive } from './BoardCard'
-import { useBoard } from './board-host'
+import { useBoard, useLive } from './board-host'
 import { boardTopicCommand } from './board-moves'
 import { BoardSmallForm, useBoardFormAct, useCloseBoardForm } from './BoardSmallForm'
 import { BoardTopicForm } from './BoardTopicForms'
@@ -41,7 +40,7 @@ function reasonCommand(item: BoardItem, kind: ReasonKind, reason: string, stageI
   if (kind === 'block') return { op: 'set_status', itemNumber: item.number, status: 'blocked', reason }
   if (kind === 'hold') return { op: 'put_on_hold', itemNumber: item.number, reason }
   if (kind === 'cancel') return { op: 'cancel', itemNumber: item.number, reason }
-  if (kind === 'note') return { op: 'note', itemNumber: item.number, outputs: [{ kind: 'text', text: reason }] }
+  if (kind === 'note') return { op: 'note', itemNumber: item.number, stageId, outputs: [{ kind: 'text', text: reason }] }
   return { op: 'skip', itemNumber: item.number, stageId, reason }
 }
 
@@ -85,16 +84,19 @@ function FinishForm({ board, item, form }: { board: Board; item: BoardItem; form
   const t = useT()
   const act = useBoardFormAct()
   const [text, setText] = useState('')
+  const optional = boardStageRecord(item, item.stageId).outputs.length > 0
+  const produced = t(optional ? 'board.form.finishOutputsMore' : 'board.form.finishOutputs')
   return (
     <BoardSmallForm
       at={form.at}
+      ready={optional || !!text.trim()}
       head={t('board.drop.finish', { stage: boardStageName(board, item.stageId) })}
       submit={t('board.form.finishGo')}
       onSubmit={() =>
         act({ op: 'move', itemNumber: item.number, toStageId: form.toStageId, outputs: text.trim() ? [{ kind: 'text', text }] : [] }, boardTopicCommand(item, form.toTopicId))
       }
     >
-      <textarea autoFocus className="field" aria-label={t('board.form.finishOutputs')} placeholder={t('board.form.finishOutputs')} value={text} onChange={(e) => setText(e.target.value)} />
+      <textarea autoFocus className="field" aria-label={produced} placeholder={produced} value={text} onChange={(e) => setText(e.target.value)} />
     </BoardSmallForm>
   )
 }

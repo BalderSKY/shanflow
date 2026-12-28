@@ -8,7 +8,7 @@ import { usesChrome } from '@shared/browser-levels'
 import { deniedMcpTools, quarantinedMcpTools, resolveActiveMcp } from '@shared/mcp'
 import type { HelperRun, McpApproval, Ports, ResolvedTurnConfig, TurnConfig } from '../../ports'
 import { spawnRejectedMcpjson } from '../../mcp/mcpjson-spawn-gate'
-import { forkedFolderNote } from '../../prompts/forked-folder'
+import { forkedFolderNote, movedFolderNote } from '../../prompts/forked-folder'
 import { FRESH_CHECKOUT } from '../../transcript'
 import { claudeProvider } from '../claude-login'
 
@@ -23,14 +23,19 @@ const sdkSkillName = (n: string): boolean => n !== '' && n.trim() === n && !/[()
 
 export const REVIEW_BLOCKED_TOOLS: readonly string[] = ['Edit', 'Write', 'NotebookEdit', 'MultiEdit']
 
-function forkedFolder({ forkedFolder: from, worktree }: Session): Pick<TurnConfig, 'forkedFolderNote'> {
+function forkedFolder({ forkedFolder, movedFolder, worktree }: Session): Pick<TurnConfig, 'forkedFolderNote'> {
+  const from = forkedFolder ?? movedFolder
   if (!from || !worktree) return {}
-  return { forkedFolderNote: `${forkedFolderNote({ folder: worktree.path, branch: worktree.branch, from })}\n${FRESH_CHECKOUT}` }
+  const note = forkedFolder ? forkedFolderNote : movedFolderNote
+  return { forkedFolderNote: `${note({ folder: worktree.path, branch: worktree.branch, from })}\n${FRESH_CHECKOUT}` }
 }
+
+const reviewing = ({ readOnly }: Session): Pick<TurnConfig, 'review'> => (readOnly === 'review' ? { review: true } : {})
 
 export interface TurnMcpInputs {
   approvalOf(projectPath: string): McpApproval
   boardOn?(projectId: string): boolean
+  sessionMapOn?(projectId: string): boolean
 }
 
 export class TurnConfigResolver {
@@ -101,9 +106,10 @@ export class TurnConfigResolver {
       ...(this.ports.settings.getSettings().claudeAiConnectors === false ? { connectorsOff: true as const } : {}),
       ...this.chromeRoute(session, provider),
       ...this.nextSteps(),
-      ...this.board(session),
+      ...this.projectTools(session),
       userMcpServers: {},
       cwd: root,
+      ...reviewing(session),
       ...forkedFolder(session),
       additionalDirectories: [this.ports.staging.dir(session.id)],
       extraDirs: session.extraDirs,
@@ -126,8 +132,11 @@ export class TurnConfigResolver {
     return { skills: [...known].filter((n) => !off.has(n) && sdkSkillName(n)), skillsOff: [...off].sort() }
   }
 
-  private board(session: Session): { board?: true } {
-    return this.mcp.boardOn?.(session.projectId) ? { board: true } : {}
+  private projectTools({ projectId }: Session): Pick<TurnConfig, 'board' | 'sessionMap'> {
+    return {
+      ...(this.mcp.boardOn?.(projectId) ? { board: true } : {}),
+      ...(this.mcp.sessionMapOn?.(projectId) ? { sessionMap: true } : {})
+    }
   }
 
   private nextSteps(): { nextStepsOff?: true } {
@@ -179,10 +188,11 @@ export class TurnConfigResolver {
       ...(options.network !== undefined ? { network: options.network } : {}),
       ...this.nextSteps(),
       ...this.chromeExtension(session),
-      ...this.board(session),
+      ...this.projectTools(session),
       disallowedMcpTools: [],
       userMcpServers: {},
       cwd: sessionRoot(session),
+      ...reviewing(session),
       ...forkedFolder(session),
       additionalDirectories: this.directories(session),
       fastMode: options.fastMode,

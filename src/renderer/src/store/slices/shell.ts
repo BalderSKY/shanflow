@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { asWorkspaceId, type AgentEngine, type ProjectId, type QuitFacts } from '@shared/protocol'
-import { MAGNIFY_SIZES, type PanelFacet, type SettingsTab } from '../types'
+import { MAGNIFY_SIZES, type PanelFacet, type SettingsTab, type State } from '../types'
 import { panelOpen, reviewDockShown } from '../helpers'
 import { sessionEngineOf } from '../context-window'
 import { filesGiveWay } from './files-place'
@@ -32,7 +32,7 @@ interface ProjectDockPrefs {
 function readDockPrefs(projectId: string): ProjectDockPrefs {
   try {
     const prefs = JSON.parse(localStorage.getItem(`dockState.${projectId}`) ?? '{}') as ProjectDockPrefs
-    if (['agents', 'messages', 'plan'].includes(prefs.facet as string)) delete prefs.facet
+    if (['agents', 'plan'].includes(prefs.facet as string)) delete prefs.facet
     return prefs
   } catch {
     return {}
@@ -56,7 +56,6 @@ export interface ShellSlice {
   settingsEngine: AgentEngine | null
   commandPalette: boolean
   paletteScope: PaletteScope
-  msgList: boolean
   hint: string | null
   escStopFor: string | null
   mcpInitial: McpInitial | null
@@ -77,7 +76,6 @@ export interface ShellSlice {
   openCommandPalette(scope?: PaletteScope): void
   closeCommandPalette(): void
   setPaletteScope(scope: PaletteScope): void
-  setMsgList(open: boolean): void
   openMcp(initial?: McpInitial): void
   closeTopSurface(): void
   flashHint(hint: string, ms: number): void
@@ -115,6 +113,13 @@ function hintAndEscStop(set: StoreSet, get: StoreGet): Pick<ShellSlice, 'flashHi
   }
 }
 
+const FULL_AT = { terminal: 'termAt', details: 'detailsAt', tasks: 'tasksAt', board: 'boardAt', sessionMap: 'sessionMapAt' } as const
+
+function fullGivesWay(s: State, facet: PanelFacet): Partial<State> {
+  const others = Object.entries(FULL_AT).filter(([tool, at]) => tool !== facet && s[at] === 'full')
+  return Object.fromEntries(others.map(([, at]) => [at, null]))
+}
+
 export const createShellSlice: Slice<ShellSlice> = (set, get) => ({
   sidebarOpen: localStorage.getItem('sidebarOpen') !== 'false',
   panelFacet: 'changes',
@@ -127,7 +132,6 @@ export const createShellSlice: Slice<ShellSlice> = (set, get) => ({
   settingsEngine: null,
   commandPalette: false,
   paletteScope: 'all',
-  msgList: false,
   hint: null,
   escStopFor: null,
   mcpInitial: null,
@@ -149,10 +153,7 @@ export const createShellSlice: Slice<ShellSlice> = (set, get) => ({
       ...(reviewDockShown(s) ? { reviewDocked: false } : {}),
       ...(panelFacet !== 'changes' ? { reviewFull: false, reviewFloat: false } : {}),
       ...(s.browserFull && panelFacet !== 'browser' ? { browserFull: false } : {}),
-      ...(s.termAt === 'full' && panelFacet !== 'terminal' ? { termAt: null } : {}),
-      ...(s.detailsAt === 'full' && panelFacet !== 'details' ? { detailsAt: null } : {}),
-      ...(s.tasksAt === 'full' && panelFacet !== 'tasks' ? { tasksAt: null } : {}),
-      ...(s.boardAt === 'full' && panelFacet !== 'board' ? { boardAt: null } : {})
+      ...fullGivesWay(s, panelFacet)
     })
   },
   showFacet: (id) => {
@@ -210,7 +211,6 @@ export const createShellSlice: Slice<ShellSlice> = (set, get) => ({
   },
   closeCommandPalette: () => set({ commandPalette: false }),
   setPaletteScope: (paletteScope) => set({ paletteScope }),
-  setMsgList: (msgList) => set({ msgList }),
 
   openMcp: (initial) => openMcpSettings(set, get, initial),
 

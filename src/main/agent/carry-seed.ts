@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { nominalContextWindow, type AgentEngine, type HistoryPage } from '@shared/protocol'
 import type { CarriedConversation, CarrySeedParams } from '../ports'
 import { carryBudget, cutBeforePrompt, renderCarry } from '../transcript'
 import { logger } from '../platform/logger'
 import { inertSessionOptions } from './aside-fork'
 import { loginShellEnvReady } from './env'
+import { startClaude } from './start-claude'
 import { buildUserMessage } from './messages'
 import { resolveModelAlias } from './models'
 
@@ -46,7 +47,7 @@ async function writeSeed(text: string, seed: CarrySeedParams): Promise<void> {
   })
   let result: SDKMessage | undefined
   try {
-    for await (const m of query({ prompt: seedInput(text), options: { ...options, sessionId: seed.agentSessionId } }))
+    for await (const m of await startClaude({ prompt: seedInput(text), options: { ...options, sessionId: seed.agentSessionId } }))
       if (m.type === 'result') result = m
   } catch (e) {
     throw new Error(`The carried history couldn’t be written: ${e instanceof Error ? e.message : String(e)} ${stderr.trim()}`)

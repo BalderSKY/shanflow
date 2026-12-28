@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { State } from './types'
 import { asideOpen } from './aside-selectors'
-import { filesFileDocked, tasksOnScreen } from './dock-visibility'
+import { filesFileDocked, messagesShown, tasksOnScreen } from './dock-visibility'
 import { lastTouched } from './last-touched'
 
 export type SurfaceId =
@@ -21,10 +21,11 @@ export type SurfaceId =
   | 'detailsOut'
   | 'tasksOut'
   | 'boardOut'
+  | 'sessionMapOut'
   | 'browser'
   | 'magnify'
   | 'settings'
-  | 'focusedConv'
+  | 'messagesOut'
   | 'asides'
   | 'agent'
 
@@ -52,7 +53,6 @@ export const SURFACE_LADDER: readonly SurfaceRung[] = [
   { id: 'browser', isOpen: (s) => s.browserFull || s.browserFloat, overlay: false, close: (s) => s.closeBrowser() },
   { id: 'magnify', isOpen: (s) => s.magnify != null, overlay: true, close: (s) => s.closeMagnify() },
   { id: 'settings', isOpen: (s) => s.settingsOpen, overlay: true, close: (s) => s.closeSettings() },
-  { id: 'focusedConv', isOpen: (s) => s.focusedPeerId != null, overlay: true, close: (s) => s.closeFocusedConv() },
   { id: 'asides', isOpen: asideOpen, overlay: true, close: (s) => s.toggleAsides() },
   { id: 'agent', isOpen: (s) => s.agentStack.length > 0 && tasksOnScreen(s), overlay: true, close: (s) => s.closeTasks() },
   { id: 'changesOut', isOpen: (s) => s.reviewFull || s.reviewFloat, overlay: false, close: (s) => s.hideChanges() },
@@ -62,6 +62,8 @@ export const SURFACE_LADDER: readonly SurfaceRung[] = [
   { id: 'detailsOut', isOpen: (s) => s.detailsAt === 'float' || s.detailsAt === 'full', overlay: false, close: (s) => s.dismissTool('details') },
   { id: 'tasksOut', isOpen: (s) => s.tasksAt === 'float' || s.tasksAt === 'full', overlay: false, close: (s) => s.closeTasks() },
   { id: 'boardOut', isOpen: (s) => s.boardAt === 'float' || s.boardAt === 'full', overlay: false, close: (s) => s.closeBoard() },
+  { id: 'sessionMapOut', isOpen: (s) => s.sessionMapAt === 'float' || s.sessionMapAt === 'full', overlay: false, close: (s) => s.closeSessionMap() },
+  { id: 'messagesOut', isOpen: messagesShown, overlay: false, close: (s) => s.closeMessages() },
   { id: 'smartRunPopup', isOpen: onSide((s) => s.smartRunPopup != null), overlay: true }
 ]
 
@@ -72,7 +74,8 @@ const ITEM_CLOSERS: Record<string, (s: State) => (() => void) | null> = {
   files: (s) => (s.filesFile ? s.closeFilesFile : null),
   tasks: (s) => (s.agentStack.length ? () => s.popAgentTo(s.agentStack.length - 2) : null),
   asides: (s) => s.closeAsideItem,
-  board: (s) => (s.boardItemOpen !== null ? () => s.openBoardItem(null) : null)
+  board: (s) => (s.boardItemOpen !== null ? () => s.openBoardItem(null) : null),
+  messages: (s) => (s.activeId && s.messagesPeer[s.activeId] ? () => s.showConversation(null) : null)
 }
 
 function itemCloser(s: State): (() => void) | null {

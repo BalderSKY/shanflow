@@ -1,7 +1,11 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import type { RecoveredSteer } from '../turn/turn-events'
 import type { OwnQueued, QueuedMessage } from './message-queue'
 
-export type SteerOrigin = { kind: 'inbound'; msg: QueuedMessage } | { kind: 'own'; item: OwnQueued }
+export type SteerOrigin =
+  | { kind: 'inbound'; msg: QueuedMessage }
+  | { kind: 'own'; item: OwnQueued }
+  | { kind: 'fresh'; steer: RecoveredSteer }
 
 export const MAX_ORIGINS_PER_SESSION = 64
 
@@ -10,6 +14,15 @@ export class SteerOrigins {
 
   public record(sessionId: string, clientMsgId: string, origin: SteerOrigin): void {
     this.bySession.set(sessionId, capped(this.bySession.get(sessionId), clientMsgId, origin))
+  }
+
+  public recordFresh(sessionId: string, steer: RecoveredSteer): void {
+    if (this.bySession.get(sessionId)?.has(steer.clientMsgId)) return
+    this.record(sessionId, steer.clientMsgId, { kind: 'fresh', steer })
+  }
+
+  public dropFresh(sessionId: string, clientMsgId: string): void {
+    if (this.bySession.get(sessionId)?.get(clientMsgId)?.kind === 'fresh') this.take(sessionId, clientMsgId)
   }
 
   public take(sessionId: string, clientMsgId: string): SteerOrigin | undefined {

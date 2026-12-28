@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { FileChange } from './changes'
-import type { BaseEvent } from './domain'
+import type { AgentEngine, BaseEvent } from './domain'
 import type { PermissionMode } from './models'
 import type { ComputerCardFacts } from './computer-use'
 
@@ -25,6 +25,7 @@ export type ApprovalKind =
   | 'computerEnable'
   | 'computerApps'
   | 'computerAccess'
+  | 'subAgent'
   | 'message'
   | 'mcpInput'
   | 'startSession'
@@ -66,6 +67,7 @@ export interface ApprovalFacts {
   cwd?: string
   reason?: string
   stdin?: boolean
+  outsideSandbox?: boolean
   files?: FileChange[]
   fileCount?: number
   grantRoot?: string
@@ -77,6 +79,7 @@ export interface ApprovalFacts {
   mcp?: McpCallFacts
   computer?: ComputerCardFacts
   browserProfile?: string
+  subAgent?: { engine?: AgentEngine; worktree?: boolean }
   movesMoney?: true
 }
 
@@ -91,6 +94,10 @@ export interface PermissionRequest extends ApprovalFacts {
   agentId?: string
   escalationReason?: string
   escalationType?: string
+  autoUnchecked?: true
+  coversDeletes?: 'project' | 'worktree'
+  switchesToAcceptEdits?: true
+  coversEdits?: 'project' | 'worktree'
   approvalKind?: ApprovalKind
   toolUseId?: string
 }
@@ -102,7 +109,7 @@ export type PermissionDecision = 'allow-once' | 'allow-turn' | 'allow-session' |
 
 export const isDenyDecision = (d: PermissionDecision): boolean => d === 'deny' || d === 'turn-off'
 
-export type GateCancelReason = 'turn-ended' | 'resolved' | 'expired' | 'replied'
+export type GateCancelReason = 'turn-ended' | 'resolved' | 'expired' | 'replied' | 'set-aside'
 
 export type PlanExitMode = 'acceptEdits' | 'default'
 
@@ -124,6 +131,7 @@ export interface PermissionAutoDenial {
   reason?: string
   message: string
   agentId?: string
+  unchecked?: true
   approvable?: true
 }
 

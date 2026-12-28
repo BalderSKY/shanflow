@@ -11,7 +11,7 @@ import { RailMenu, RailSubMenu, type MenuPos } from './RailMenu'
 import { ArchiveGlyph, CompactGlyph, DeleteGlyph, PinGlyph, RenameGlyph, ScheduleGlyph, TagGlyph, Tick } from './menu-glyphs'
 import { GroupChoices } from './GroupChoices'
 import { RowSheet, type RowSheetKind } from './FamilySheets'
-import { moveHeld, moveHeldBy, moveHeldTip } from '../../store/worktree-move'
+import { moveHeld, moveHeldTip, moveHold } from '../../store/worktree-move'
 import { ForkToWorktreeItem } from '../worktree/ForkToWorktreeItem'
 import { trace } from '../lib/trace'
 import { getT, useT } from '../../i18n'
@@ -89,7 +89,7 @@ function GroupBand({ session, onClose }: { session: Session; onClose: () => void
 }
 
 function MoveToWorktreeItem({ session, onClose }: { session: Session; onClose: () => void }) {
-  const held = useStore((s) => moveHeldBy(s, session.projectId))
+  const held = useStore((s) => moveHold(s, session.id))
   const noGit = useStore((s) => s.gitInfo[session.projectId]?.isGit === false)
   const startMoveToWorktree = useStore((s) => s.startMoveToWorktree)
   const t = useT()
@@ -97,7 +97,7 @@ function MoveToWorktreeItem({ session, onClose }: { session: Session; onClose: (
     <button
       disabled={noGit}
       aria-disabled={held ? true : undefined}
-      data-tip={noGit ? t('chrome.git.notRepo') : held ? moveHeldTip(held, session.id) : undefined}
+      data-tip={noGit ? t('chrome.git.notRepo') : held ? moveHeldTip(held) : undefined}
       onClick={() => {
         if (held) return
         onClose()
@@ -107,7 +107,7 @@ function MoveToWorktreeItem({ session, onClose }: { session: Session; onClose: (
     >
       <IsoMark />
       {t('chrome.palette.moveToWorktree')}
-      {held && !noGit && <span className="rm-meta">{moveHeld()}</span>}
+      {held && !noGit && <span className="rm-meta">{moveHeld(held)}</span>}
     </button>
   )
 }

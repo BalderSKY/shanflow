@@ -88,26 +88,33 @@ function Ring({ model }: { model: DictationModel }) {
   )
 }
 
+const downloadOf = ({ model }: DictationVM) => (model?.state === 'downloading' ? model : null)
+
+export function DictationLine({ d }: { d: DictationVM }) {
+  const t = useT()
+  const downloading = downloadOf(d)
+  if (!downloading) return d.note && <div className="dict-line">{t(`composer.dictation.note.${d.note}`)}</div>
+  const { text, tip } = wait(downloading, t)
+  return (
+    <div className="dict-line" onMouseDown={(e) => e.preventDefault()}>
+      <span className="dict-note" role="progressbar" aria-label={tip} data-tip={tip}>
+        {text}
+      </span>
+      <button type="button" className="dict-cancel" onClick={d.cancelDownload}>
+        {t('composer.dictation.cancel')}
+      </button>
+    </div>
+  )
+}
+
 export function DictationSeat({ d }: { d: DictationVM }) {
   const t = useT()
-  const downloading = d.model?.state === 'downloading' ? d.model : null
+  const downloading = downloadOf(d)
   const waiting = downloading && wait(downloading, t)
   const blocked = d.card === 'denied' || d.card === 'cantrun'
   return (
     <span className="dict-seat">
       <DictCards d={d} t={t} />
-      {waiting ? (
-        <>
-          <span className="dict-note" role="progressbar" aria-label={waiting.tip} data-tip={waiting.tip}>
-            {waiting.text}
-          </span>
-          <button type="button" className="dict-cancel" onClick={d.cancelDownload}>
-            {t('composer.dictation.cancel')}
-          </button>
-        </>
-      ) : (
-        d.note && <span className="dict-note">{t(`composer.dictation.note.${d.note}`)}</span>
-      )}
       <button
         type="button"
         className={`dict-mic${downloading ? ' loading' : ''}`}

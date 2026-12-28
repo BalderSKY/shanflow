@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { BoardTopicSymbol } from '../board/board-topic-symbols'
+import type { BoardAnswerImage, BoardImage, BoardImageFile } from './board-images'
 import type { GitCommit } from './changes'
 
 export type BoardActor = { kind: 'user' } | { kind: 'session'; sessionId: string; name: string }
@@ -32,6 +33,7 @@ export interface BoardNamed extends Omit<BoardOutputFound, 'n'> {
 export interface BoardStage {
   id: string
   name: string
+  description?: string | undefined
   review: boolean
   reviewer: BoardActor
 }
@@ -46,12 +48,14 @@ export interface BoardSentBack {
   by: BoardActor
   comment: string
   at: number
+  images?: BoardImage[] | undefined
 }
 
 export interface BoardReply {
   by: BoardActor
   text: string
   at: number
+  images?: BoardImage[] | undefined
 }
 
 export interface BoardTypeSkip {
@@ -65,8 +69,10 @@ export interface BoardStageRecord {
   review?: boolean | undefined
   finishedBy?: BoardActor | undefined
   finishedAt?: number | undefined
+  asked?: boolean | undefined
   approvedBy?: BoardActor | undefined
   sentBack: BoardSentBack[]
+  movedBack?: boolean | undefined
   replies?: BoardReply[] | undefined
 }
 
@@ -118,6 +124,11 @@ export interface BoardItem {
   links: BoardLink[]
 }
 
+export interface BoardListView {
+  by: 'topics' | 'stages'
+  heads: Record<string, boolean>
+}
+
 export interface Board {
   version: 1
   on: boolean
@@ -126,6 +137,7 @@ export interface Board {
   types: BoardType[]
   topics: BoardTopic[]
   foldedRows?: (string | null)[] | undefined
+  list?: BoardListView | undefined
   items: BoardItem[]
 }
 
@@ -139,11 +151,13 @@ export interface BoardHistoryLine {
   detail?: string | undefined
   was?: Partial<BoardItemText> | undefined
   types?: { from: string; to: string } | undefined
+  images?: number | undefined
 }
 
 export interface BoardStageDraft {
   id?: string | undefined
   name: string
+  description?: string | undefined
   review: boolean
   reviewer: BoardActor
 }
@@ -170,6 +184,7 @@ export type BoardCommand =
   | { op: 'note'; itemNumber: number; outputs: BoardOutputDraft[]; stageId?: string | undefined }
   | { op: 'remove_output'; itemNumber: number; outputs: number[] }
   | { op: 'finish'; itemNumber: number; outputs: BoardOutputDraft[] }
+  | { op: 'ask_approval'; itemNumber: number; outputs: BoardOutputDraft[] }
   | { op: 'skip'; itemNumber: number; stageId: string; reason: string }
   | { op: 'set_review'; itemNumber: number; stageId: string; review: boolean }
   | { op: 'approve'; itemNumber: number; comment?: string | undefined }
@@ -188,6 +203,7 @@ export type BoardCommand =
     }
   | { op: 'delete_topic'; topicId: string }
   | { op: 'fold_row'; topicId: string | null; folded: boolean }
+  | ({ op: 'show_list' } & Partial<BoardListView>)
   | { op: 'switch'; on: boolean }
   | { op: 'save_stages'; stages: BoardStageDraft[]; moveItemsTo?: Record<string, string> | undefined }
   | { op: 'save_types'; types: BoardTypeDraft[]; moveItemsTo?: Record<string, string> | undefined }
@@ -251,13 +267,15 @@ export type BoardChange =
   | { kind: 'config'; config: BoardConfig; items: BoardItem[] }
   | { kind: 'topics'; topics: BoardTopic[]; items: BoardItem[] }
   | { kind: 'folds'; foldedRows: (string | null)[] }
+  | { kind: 'list'; list: BoardListView }
 
 export type BoardTarget = { itemNumber: number } | { topicId: string }
 
 export interface BoardApi {
   boardGet(projectId: string): Promise<Board>
   boardHistory(projectId: string, itemId: string, limit?: number): Promise<BoardHistoryLine[]>
-  boardApply(projectId: string, command: BoardCommand): Promise<BoardApplyResult>
+  boardApply(projectId: string, command: BoardCommand, images?: BoardAnswerImage[]): Promise<BoardApplyResult>
+  boardImages(projectId: string, itemNumber: number): Promise<BoardImageFile[]>
   boardOutputs(projectId: string, itemNumber: number): Promise<BoardOutputFound[]>
   boardNamed(projectId: string, words: string[]): Promise<BoardNamed[]>
   showBoardOutput(projectId: string, itemNumber: number, output: number): Promise<void>

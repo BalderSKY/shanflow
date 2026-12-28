@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { capsOf, ENGINES, modelEngine, planAllowed } from './engines'
+import { capsOf, ENGINES, modelEngine } from './engines'
 import type { MessageKey, Translator } from './i18n'
+import { modeName } from './modes'
 import type { AgentEngine, ModelId, PermissionMode, SupportedModel, ThinkingMode } from './protocol'
 
 type T = Translator['t']
@@ -19,29 +20,26 @@ export function rungOnLadder(rung: ThinkingMode, engine: AgentEngine): ThinkingM
 export const effortWord = (t: T, rung: ThinkingMode, engine: AgentEngine): string =>
   t(`composer.effort.${rungOnLadder(rung, engine)}.label` as MessageKey)
 
-export const shownMode = (engine: AgentEngine, mode: PermissionMode): PermissionMode =>
-  mode === 'plan' && !planAllowed(engine) ? 'default' : mode
-
 export const MODE_ORDER: readonly PermissionMode[] = ['plan', 'default', 'acceptEdits', 'auto', 'bypass']
 
-const CODEX_MODE_LINE: Partial<Record<PermissionMode, MessageKey>> = {
-  default: 'composer.mode.default.codexDesc',
-  acceptEdits: 'composer.mode.acceptEdits.codexDesc',
-  auto: 'composer.mode.auto.codexDesc',
-  bypass: 'composer.mode.bypass.codexDesc'
+const MODE_LINE: Partial<Record<AgentEngine, Partial<Record<PermissionMode, MessageKey>>>> = {
+  codex: {
+    acceptEdits: 'composer.mode.acceptEdits.codexDesc',
+    auto: 'composer.mode.auto.codexDesc'
+  }
 }
 
-export function modeLineKey(engine: AgentEngine, mode: PermissionMode): MessageKey {
-  if (engine === 'codex') return CODEX_MODE_LINE[mode] ?? (`composer.mode.${mode}.desc` as MessageKey)
-  if (engine === 'antigravity' && mode === 'auto') return 'composer.mode.auto.agyDesc'
-  return `composer.mode.${mode}.desc` as MessageKey
-}
+export const modeLineKey = (engine: AgentEngine, mode: PermissionMode): MessageKey =>
+  MODE_LINE[engine]?.[mode] ?? (`composer.mode.${mode}.desc` as MessageKey)
+
+export const modeNameKey = (engine: AgentEngine, mode: PermissionMode, form: 'label' | 'short'): MessageKey =>
+  `composer.mode.${modeName(engine, mode)}.${form}` as MessageKey
 
 export const effortLineKey = (rung: ThinkingMode, engine: AgentEngine): MessageKey =>
   engine === 'codex' && rung === 'ultra' ? 'composer.effort.ultra.codexTeach' : (`composer.effort.${rung}.teach` as MessageKey)
 
 export const modeWord = (t: T, mode: PermissionMode, engine: AgentEngine): string =>
-  t(`composer.mode.${shownMode(engine, mode)}.short` as MessageKey)
+  t(modeNameKey(engine, mode, 'short'))
 
 export function listedModel(v: ModelId, models: SupportedModel[]): ModelId {
   const engine = modelEngine(v)

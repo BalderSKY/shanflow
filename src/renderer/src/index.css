@@ -32,6 +32,7 @@
 @import './styles/requests.css';
 @import './styles/dock.css';
 @import './styles/asides.css';
+@import './styles/messages.css';
 @import './styles/home.css';
 @import './styles/settings.css';
 @import './styles/settings-ext.css';
@@ -78,6 +79,11 @@
 @import './styles/code-review-changes.css';
 @import './styles/board.css';
 @import './styles/board-item.css';
+@import './styles/board-picture.css';
 @import './styles/board-settings.css';
 @import './styles/board-picker.css';
 @import './styles/board-thread.css';
+@import './styles/session-map.css';
+@import './styles/session-map-canvas.css';
+@import './styles/session-map-panel.css';
+@import './styles/session-map-thread.css';

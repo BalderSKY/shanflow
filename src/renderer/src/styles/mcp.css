@@ -233,6 +233,13 @@
   flex: 1;
   min-width: 0;
 }
+.mcp-env-row .mcp-input:first-child {
+  flex: 0 0 calc(50% - 30px);
+}
+.mcp-env-row .mcp-foptional {
+  flex: none;
+  margin-left: 0;
+}
 .mcp-env-eq {
   color: var(--text-3);
   font-family: var(--font-mono);

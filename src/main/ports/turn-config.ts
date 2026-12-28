@@ -6,6 +6,7 @@ export interface TurnAppToolFlags {
   chromeExtension?: true | undefined
   nextStepsOff?: true | undefined
   board?: true | undefined
+  sessionMap?: true | undefined
 }
 
 export interface TurnConfig extends TurnAppToolFlags {
@@ -20,6 +21,7 @@ export interface TurnConfig extends TurnAppToolFlags {
   connectorsOff?: true | undefined
   userMcpServers?: Record<string, McpServerConfig>
   cwd: string
+  review?: true | undefined
   forkedFolderNote?: string | undefined
   enableWorkflows?: boolean | undefined
   enableFileCheckpointing?: boolean | undefined

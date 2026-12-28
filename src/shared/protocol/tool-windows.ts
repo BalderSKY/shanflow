@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { GitCommit } from './changes'
 import type { BoardWindowPush } from './board'
+import type { SessionMapWindowPush } from './session-map'
 import type { BrowserMarksAct } from './browser-annotate'
 import type { BrowserWindowPush } from './browser-window'
 import type { TasksWindowPush } from './tasks-window'
 import type { TerminalItemRef, TerminalWindowPush } from './terminal-window'
 
-export type ToolWindowTool = 'files' | 'changes' | 'terminal' | 'browser' | 'tasks' | 'board'
+export type ToolWindowTool = 'files' | 'changes' | 'terminal' | 'browser' | 'tasks' | 'board' | 'sessionMap'
 
 export type Placement = 'popover' | 'float' | 'dock' | 'full' | 'window'
 
@@ -34,6 +35,7 @@ export type ToolAct =
   | { kind: 'open-settings'; projectId: string; section: 'browserproj' | 'boardproj' }
   | { kind: 'open-session'; sessionId: string }
   | { kind: 'file-commit'; path: string; commit: GitCommit }
+  | { kind: 'browse-file'; path: string }
   | { kind: 'project-change'; projectId: string; change: ProjectChange }
 
 export type ProjectChange = { commit: GitCommit } | { branch: string }
@@ -57,6 +59,7 @@ export type ToolPush =
   | BrowserWindowPush
   | TasksWindowPush
   | BoardWindowPush
+  | SessionMapWindowPush
 
 export interface ToolWindowsApi {
   placeTool(tool: ToolWindowTool, scope: ToolScope, placement: Placement): Promise<PlaceToolResult>

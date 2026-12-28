@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { BranchChanges, ChangesSummary, ChangeType, FileChange, GitCommit, GitLogPage } from '@shared/protocol'
 import { clog, git, isGitRepo, repoPathOf } from './git-exec'
-import { DIFF, fileChangeOf } from './diff-parse'
+import { DIFF, fileChangeOf, MAX_DIFFED_FILES, OMITTED } from './diff-parse'
+import { pooled } from '../platform/pooled'
 
 export const LOG_PAGE = 50
 const EMPTY_TREE: Record<string, string> = {
@@ -43,6 +44,9 @@ function parseCommit(record: string, withFile: boolean): GitCommit | null {
   }
 }
 
+const logFollowingIfReadable = (cwd: string, args: string[], path: string): Promise<string> =>
+  git(cwd, [...args, '--', path]).catch(() => git(cwd, [...args.filter((a) => a !== '--follow' && a !== '-M'), '--no-renames', '--', path]))
+
 export async function gitLog(cwd: string, opts: { path?: string | undefined; skip: number }): Promise<GitLogPage> {
   if (!(await isGitRepo(cwd))) return { commits: [], more: false }
   const page = opts.path
@@ -51,7 +55,7 @@ export async function gitLog(cwd: string, opts: { path?: string | undefined; ski
   const args = [...QP, 'log', FORMAT, ...page, 'HEAD']
   let out = ''
   try {
-    out = await git(cwd, opts.path ? [...args, '--', opts.path] : args)
+    out = await (opts.path ? logFollowingIfReadable(cwd, args, opts.path) : git(cwd, args))
   } catch (e) {
     clog.debug(`git log failed in ${cwd}: ${e instanceof Error ? e.message : e}`)
     return { commits: [], more: false }
@@ -139,17 +143,20 @@ export async function commitChanges(cwd: string, hash: string): Promise<ChangesS
 
 async function rangeChanges(cwd: string, from: string, to: string): Promise<ChangesSummary> {
   try {
-    const entries = parseNameStatus(await git(cwd, [...QP, 'diff', '--name-status', '-z', '-M', from, to]))
-    const byPath = chunksByPath(await git(cwd, [...QP, ...DIFF, '-M', from, to]))
-    const files: FileChange[] = []
-    for (const e of entries) {
-      const one = byPath.get(e.path) ?? (await git(cwd, [...QP, ...DIFF, '-M', from, to, '--', ...(e.oldPath ? [e.oldPath] : []), e.path]).catch(() => ''))
-      files.push(fileChangeOf(e.path, changeTypeOf(e.letter), one, e.oldPath))
-    }
+    const names = (renames: string): Promise<string> => git(cwd, [...QP, 'diff', '--name-status', '-z', renames, from, to])
+    const entries = parseNameStatus(await names('-M').catch(() => names('--no-renames')))
+    const byPath = chunksByPath(await git(cwd, [...QP, ...DIFF, '-M', from, to]).catch(() => ''))
+    let asked = 0
+    const files = await pooled(entries, async (e) => {
+      const known = byPath.get(e.path)
+      if (known === undefined && asked++ >= MAX_DIFFED_FILES) return { ...fileChangeOf(e.path, changeTypeOf(e.letter), '', e.oldPath), hunks: [OMITTED] }
+      const one = known ?? (await git(cwd, [...QP, ...DIFF, '-M', from, to, '--', ...(e.oldPath ? [e.oldPath] : []), e.path]).catch(() => undefined))
+      return fileChangeOf(e.path, changeTypeOf(e.letter), one, e.oldPath)
+    })
     return summaryOf(files)
   } catch (e) {
     clog.warn(`diff failed in ${cwd} for ${from}..${to}: ${e instanceof Error ? e.message : e}`)
-    return summaryOf([])
+    return { ...summaryOf([]), unreadable: true }
   }
 }
 

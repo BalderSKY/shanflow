@@ -8,6 +8,7 @@ interface MetaAcc {
   tokens: number
   first?: number
   last?: number
+  ran?: number
 }
 
 interface SubAgentGroup {
@@ -102,6 +103,7 @@ function subAgentFrame(line: string, seen: Set<string>): TranscriptFrame | undef
 }
 
 function tally(a: MetaAcc, obj: TranscriptFrame): void {
+  if (obj.subtype === 'agent_end' && typeof obj.duration_ms === 'number') a.ran = obj.duration_ms
   if (obj.type === 'assistant') {
     const m = obj.message
     if (typeof m?.model === 'string') a.model = m.model
@@ -121,7 +123,8 @@ function metaOf(groups: Map<string, SubAgentGroup>): Record<string, SubAgentMeta
     const meta: SubAgentMeta = {}
     if (a.model) meta.model = a.model
     if (a.tokens) meta.tokens = a.tokens
-    if (a.first != null && a.last != null && a.last > a.first) meta.durationMs = a.last - a.first
+    if (a.ran !== undefined) meta.durationMs = a.ran
+    else if (a.first != null && a.last != null && a.last > a.first) meta.durationMs = a.last - a.first
     out[pid] = meta
   }
   return out

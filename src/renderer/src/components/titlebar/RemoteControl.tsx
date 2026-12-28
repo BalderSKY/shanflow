@@ -38,7 +38,8 @@ const READINGS: Record<RemoteSyncReason, MessageKey> = {
   superseded: 'chrome.remote.superseded',
   'jwt-expired': 'chrome.remote.ended',
   'creds-untrusted': 'chrome.remote.untrusted',
-  'creds-stale-login': 'chrome.remote.signInAgain',
+  'login-expired': 'chrome.remote.loginExpired',
+  'creds-stale-login': 'chrome.remote.loginRefused',
   'creds-invalid': 'chrome.remote.ended',
   'not-entitled': 'chrome.remote.notEntitled',
   'no-token': 'chrome.remote.signInAgain',
@@ -63,6 +64,7 @@ const AGY_READINGS: Partial<Record<RemoteSyncReason, MessageKey>> = {
 
 function reading(status: RemoteSyncStatus, agy: boolean): MessageKey {
   const reason = status.reason ?? 'stopped'
+  if (reason === 'login-expired' && status.wasShared) return 'chrome.remote.loginExpiredShared'
   const over = status.scope === 'machine' ? CODEX_READINGS : agy ? AGY_READINGS : {}
   return over[reason] ?? READINGS[reason]
 }

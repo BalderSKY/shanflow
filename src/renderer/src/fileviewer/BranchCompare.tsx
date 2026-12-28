@@ -71,7 +71,7 @@ export function BranchCompare({
   if (!res) return <div className="review-diff reader empty cmp-body" />
   if (res.kind === 'failed') return <div className="cmp-note">{res.message}</div>
   const f = res.file
-  if (res.onBranch && f.additions === 0 && f.deletions === 0 && !f.binary)
+  if (res.onBranch && f.additions === 0 && f.deletions === 0 && !f.binary && !f.unreadable)
     return <div className="cmp-note">{t('files.compare.same', { branch })}</div>
   return (
     <DiffPane

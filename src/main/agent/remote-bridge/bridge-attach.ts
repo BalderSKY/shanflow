@@ -57,7 +57,7 @@ async function readLogin(): Promise<LoginRead> {
     return { ok: false, reason: 'network' }
   }
   const read = await readOauthToken()
-  return read.ok ? read : { ok: false, reason: read.stale ? 'creds-stale-login' : 'no-token' }
+  return read.ok ? read : { ok: false, reason: read.expired ? 'login-expired' : 'no-token' }
 }
 
 export async function mintCredentials(cseId: string): Promise<MintOutcome> {

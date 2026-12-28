@@ -8,7 +8,7 @@ import { ENGINE_MARK } from '../icons'
 import { isComposing } from '../lib/keyboard'
 import { pressed } from '../../toolwindows/toolKeys'
 import { modelShortLabel } from '../lib/model-label'
-import { modesFor } from '../composer/mode-options'
+import { modeWord } from '@shared/session-words'
 import type { MenuPos } from '../sidebar/RailMenu'
 import { KebabMark, RunGlyphMark } from './marks'
 import { FixLink } from './FixLink'
@@ -51,7 +51,7 @@ function Facts({ task, now }: { task: ScheduleView; now: number }) {
   const session = useStore((s) => (sid ? s.sessions.find((x) => x.id === sid) : undefined))
   const engine: AgentEngine = task.engine ?? 'claude'
   const Mark = ENGINE_MARK[engine]
-  const mode = modesFor(engine).find((m) => m.value === task.permissionMode)?.short
+  const mode = task.permissionMode && modeWord(t, task.permissionMode, engine)
   const where = session ? t('schedules.task.inSession', { session: session.title }) : t('schedules.task.inASession')
   const parts = [whenSummary(task, now), isRepeat(task) ? where : project]
   return (

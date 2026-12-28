@@ -37,15 +37,18 @@ function HeadScope({ rx, sessionId, tip }: { rx: DockHeadVM; sessionId: string; 
 
 interface Facts {
   files: string
-  add: string
-  del: string
+  lines: { add: string; del: string } | null
 }
 
 function headFacts(rx: DockHeadVM, t: T): Facts {
   const h = rx.history?.state
   const sum = h?.shown ? shownDiff(h) : rx.activeSummary
   const count = h?.shown ? (sum?.files.length ?? 0) : rx.files.length
-  return { files: t('common.fileCount', { count }), add: `+${sum?.additions ?? 0}`, del: `−${sum?.deletions ?? 0}` }
+  const missing = sum?.unreadable || sum?.files.some((f) => f.unreadable)
+  return {
+    files: sum?.unreadable ? '' : t('common.fileCount', { count }),
+    lines: missing ? null : { add: `+${sum?.additions ?? 0}`, del: `−${sum?.deletions ?? 0}` }
+  }
 }
 
 function HeadStats({ facts, tip }: { facts: Facts; tip: string | undefined }): React.JSX.Element {
@@ -54,10 +57,12 @@ function HeadStats({ facts, tip }: { facts: Facts; tip: string | undefined }): R
       <span className="files" data-tip={tip}>
         {facts.files}
       </span>
-      <span className="delta">
-        <span className="add">{facts.add}</span>
-        <span className="del">{facts.del}</span>
-      </span>
+      {facts.lines && (
+        <span className="delta">
+          <span className="add">{facts.lines.add}</span>
+          <span className="del">{facts.lines.del}</span>
+        </span>
+      )}
     </span>
   )
 }
@@ -66,7 +71,7 @@ export function DockHead({ rx, lead }: { rx: DockHeadVM; lead?: React.ReactNode 
   const t = useT()
   const { activeId, changes, toggleTm } = rx
   const facts = headFacts(rx, t)
-  const factsTip = `${facts.files} · ${facts.add} ${facts.del}`
+  const factsTip = facts.lines ? `${facts.files} · ${facts.lines.add} ${facts.lines.del}` : facts.files
   const ref = useRef<HTMLDivElement>(null)
   const scopeKey = [JSON.stringify(rx.revScope), rx.turnScoped, rx.history?.state?.shown?.hash].join('|')
   const step = useHeadYield(ref, `${factsTip}|${scopeKey}`)

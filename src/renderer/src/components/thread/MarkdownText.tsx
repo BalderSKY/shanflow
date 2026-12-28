@@ -36,7 +36,7 @@ const DOC_REMARK_PLUGINS = [remarkGfm]
 
 type SpawnAttrs = Pick<ComponentProps<'div'>, 'className' | 'style'> & { 'data-sa'?: string; 'data-dur'?: string }
 
-function CodeBlock({ spawn, children }: { spawn?: SpawnAttrs | undefined; children?: React.ReactNode }) {
+export function CodeBlock({ spawn, children }: { spawn?: SpawnAttrs | undefined; children?: React.ReactNode }) {
   const preRef = useRef<HTMLPreElement>(null)
   const getText = () => preRef.current?.textContent ?? ''
   const cls = spawn?.className ? `code-block ${spawn.className}` : 'code-block'

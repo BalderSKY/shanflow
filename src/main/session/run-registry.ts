@@ -23,6 +23,8 @@ export class RunRegistry {
   private readonly releaseWaiters = new Map<string, Array<() => void>>()
   private readonly lifecycles: TurnLifecycles
 
+  private readonly heldOver = new Set<string>()
+
   public constructor(
     onIllegal: (t: IllegalTransition) => void,
     private readonly onStopHold: (sessionId: string) => void = () => {}
@@ -98,9 +100,24 @@ export class RunRegistry {
   }
 
   public advance(sessionId: string, event: TurnLifecycleEvent): void {
-    const wasStopped = this.isStopped(sessionId)
-    this.lifecycles.advance(sessionId, event)
-    if (this.isStopped(sessionId) !== wasStopped) this.onStopHold(sessionId)
+    this.changingHold(sessionId, () => {
+      if (event === 'detach') this.heldOver.delete(sessionId)
+      this.lifecycles.advance(sessionId, event)
+    })
+  }
+  private changingHold(sessionId: string, change: () => void): void {
+    const held = this.holdsQueue(sessionId)
+    change()
+    if (this.holdsQueue(sessionId) !== held) this.onStopHold(sessionId)
+  }
+  public carryHoldThroughWake(sessionId: string): void {
+    if (this.isStopped(sessionId)) this.heldOver.add(sessionId)
+  }
+  public endCarriedHold(sessionId: string): void {
+    this.changingHold(sessionId, () => this.heldOver.delete(sessionId))
+  }
+  public holdsQueue(sessionId: string): boolean {
+    return this.isStopped(sessionId) || this.heldOver.has(sessionId)
   }
   public isStopped(sessionId: string): boolean {
     return this.lifecycles.isStopped(sessionId)
@@ -109,6 +126,7 @@ export class RunRegistry {
     return this.lifecycles.stateOf(sessionId) === 'stopping'
   }
   public liftStop(sessionId: string): void {
+    this.endCarriedHold(sessionId)
     if (this.lifecycles.stateOf(sessionId) === 'stopped') this.advance(sessionId, 'resume')
   }
 
@@ -117,5 +135,6 @@ export class RunRegistry {
     this.sessions.clear()
     this.releaseWaiters.clear()
     this.lifecycles.clear()
+    this.heldOver.clear()
   }
 }

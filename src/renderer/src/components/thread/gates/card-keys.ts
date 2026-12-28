@@ -98,7 +98,10 @@ function onCardKey(e: KeyboardEvent<HTMLElement>, own: OwnKeys | undefined): voi
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !hasMods(e)) move(e)
 }
 
+const OPEN_MENU = '[aria-haspopup][aria-expanded="true"]'
+
 function esc(e: KeyboardEvent<HTMLElement>): void {
+  if (e.currentTarget.querySelector(OPEN_MENU)) return
   e.preventDefault()
   if (!clearField(e.target)) escToComposer()
 }

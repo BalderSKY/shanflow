@@ -40,6 +40,8 @@ function detailOf(toolName: string, input: Record<string, unknown>): string {
   if (typeof input.file_path === 'string') return String(input.file_path)
   if (typeof input.url === 'string') return String(input.url)
   if (typeof input.host === 'string') return input.host
+  const socket = (input.ws as { url?: unknown } | undefined)?.url
+  if (toolName === 'Monitor' && typeof socket === 'string') return socket
   return JSON.stringify(input).slice(0, 200)
 }
 

@@ -16,7 +16,8 @@ import type {
   SessionId
 } from '@shared/protocol'
 import { ownsWorktree } from '@shared/protocol'
-import { capsOf, isExternalEngine, modelEngine, planAllowed, sessionEngine } from '@shared/engines'
+import { capsOf, isExternalEngine, modelEngine, sessionEngine } from '@shared/engines'
+import { startMode } from '@shared/modes'
 import { engineDefaults } from '@shared/options'
 import { childrenOf } from '@shared/nesting'
 import { parseProviderModel } from '@shared/providers'
@@ -164,8 +165,7 @@ export class SessionScheduleLauncher implements ScheduleLauncher {
     const own = project.settings
     const runsOn = engine ?? modelEngine(own?.model ?? app.model)
     const { model, thinking } = engineDefaults(runsOn, own, app)
-    const mode = own?.permissionMode ?? app.permissionMode
-    const permissionMode = mode === 'plan' && !planAllowed(runsOn) ? 'default' : mode
+    const permissionMode = startMode(runsOn, own?.permissionMode ?? app.permissionMode)
     return { name: project.name, engine: runsOn, model, effort: thinking, permissionMode }
   }
 

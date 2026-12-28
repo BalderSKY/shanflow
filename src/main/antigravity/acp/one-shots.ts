@@ -47,7 +47,7 @@ export class AcpOneShots {
     return this.live.size > 0
   }
 
-  public async prompt<T>(open: Pick<OpenRequest, 'cwd' | 'dirs' | 'settings' | 'mode'>, signal: AbortSignal, answer: (wire: PromptWire, frame: string | undefined) => Promise<T>, context?: Promise<string | undefined>): Promise<T> {
+  public async prompt<T>(open: Pick<OpenRequest, 'cwd' | 'dirs' | 'settings'>, signal: AbortSignal, answer: (wire: PromptWire, frame: string | undefined) => Promise<T>, context?: Promise<string | undefined>): Promise<T> {
     signal.throwIfAborted()
     let shot = this.start(open.cwd, signal)
     try {

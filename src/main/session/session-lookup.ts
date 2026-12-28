@@ -1,11 +1,15 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { Project, Session } from '@shared/protocol'
+import { ownRoot, type Project, type Session } from '@shared/protocol'
 import type { Ports } from '../ports'
 
 export function requireSession(ports: Pick<Ports, 'sessionStore'>, sessionId: string): Session {
   const session = ports.sessionStore.getSession(sessionId)
   if (!session) throw new Error(`Unknown session: ${sessionId}`)
   return session
+}
+
+export function folderGone(ports: Pick<Ports, 'agent'>, session: Session): boolean {
+  return !!ports.agent.folderGone?.(ownRoot(session))
 }
 
 export function requireProject(ports: Pick<Ports, 'projectStore'>, projectId: string): Project {

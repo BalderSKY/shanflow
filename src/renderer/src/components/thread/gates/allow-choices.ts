@@ -2,7 +2,7 @@
 import type { PermissionDecision, PermissionRequest } from '@shared/protocol'
 import type { MessageKey } from '@shared/i18n'
 import { getT } from '../../../i18n'
-import { fileCount, grantsNetwork, isClaudeEdit, toolLabel } from './approval-copy'
+import { accessNoun, dangerToConfirm, fileCount, isClaudeEdit, toolLabel } from './approval-copy'
 
 export interface ScopeLine {
   lead: string
@@ -36,7 +36,7 @@ function grantNoun(request: PermissionRequest): Noun {
     case 'network':
       return { key: 'thread.allow.noun.host' }
     case 'permissions':
-      return { key: grantsNetwork(request) ? 'thread.allow.noun.network' : 'thread.allow.noun.moreAccess' }
+      return { key: accessNoun(request) }
     case 'mcpTool':
       return { key: 'thread.allow.noun.tool' }
     case 'browserSite':
@@ -48,9 +48,25 @@ function grantNoun(request: PermissionRequest): Noun {
     case 'terminal':
       return { key: 'thread.allow.noun.terminals' }
     default:
-      return request.toolName === 'SandboxNetworkAccess'
-        ? { key: 'thread.allow.noun.host' }
-        : { key: 'thread.allow.noun.code', code: toolLabel(request.toolName) }
+      return toolNoun(request)
+  }
+}
+
+function toolNoun({ toolName, input }: PermissionRequest): Noun {
+  const { command, skill, name } = (input ?? {}) as { command?: string; skill?: string; name?: string }
+  switch (toolName) {
+    case 'Read':
+      return { key: 'thread.allow.noun.readFile' }
+    case 'SandboxNetworkAccess':
+      return { key: 'thread.allow.noun.host' }
+    case 'Monitor':
+      return { key: command ? 'thread.allow.noun.command' : 'thread.allow.noun.host' }
+    case 'Skill':
+      return { key: 'thread.allow.noun.code', code: skill ?? toolName }
+    case 'Workflow':
+      return { key: 'thread.allow.noun.code', code: name ?? toolName }
+    default:
+      return { key: 'thread.allow.noun.code', code: toolLabel(toolName) }
   }
 }
 
@@ -68,6 +84,8 @@ function onceKey(request: PermissionRequest): MessageKey {
       return 'thread.allow.once.script'
     case 'browserUpload':
       return 'thread.allow.once.upload'
+    case 'subAgent':
+      return request.subAgent?.engine ? 'thread.allow.once.subAgent' : 'thread.allow.once.workflow'
     default:
       return 'thread.allow.once.request'
   }
@@ -83,6 +101,21 @@ function nounLine(key: MessageKey, noun: Noun, params: Record<string, string> = 
   return scopeLine(t(key, { ...params, noun: t(noun.key, { code: CODE }) }), noun.code)
 }
 
+const DELETES_LINE = {
+  project: 'thread.allow.line.deletesInProject',
+  worktree: 'thread.allow.line.deletesInWorktree'
+} as const
+
+const EDITS_LINE = {
+  project: 'thread.allow.line.editsInProject',
+  worktree: 'thread.allow.line.editsInWorktree'
+} as const
+
+const SWITCH_LINE = {
+  project: 'thread.allow.line.acceptEditsInProject',
+  worktree: 'thread.allow.line.acceptEditsInWorktree'
+} as const
+
 export const lineText = (line: ScopeLine): string => `${line.lead}${line.code ?? ''}${line.tail}`
 
 export function allowChoices(
@@ -97,7 +130,16 @@ export function allowChoices(
     label: t('thread.approval.allowOnce'),
     line: scopeLine(t(onceKey(request)))
   }
-  if (isClaudeEdit(request)) {
+  const session = (): ScopeItem => ({
+    decision: 'allow-session',
+    label: t('thread.allow.label.session'),
+    line: request.coversDeletes
+      ? scopeLine(t((request.switchesToAcceptEdits ? SWITCH_LINE : DELETES_LINE)[request.coversDeletes]))
+      : nounLine('thread.allow.line.session', grantNoun(request), { span })
+  })
+  if (dangerToConfirm(request)) return { primary: once, items: request.canSession ? [session()] : [] }
+  if (isClaudeEdit(request) && request.canSession !== false) {
+    const edits = request.coversEdits ? scopeLine(t(EDITS_LINE[request.coversEdits])) : nounLine('thread.allow.line.turn', { key: 'thread.allow.noun.editFile' })
     return {
       primary: {
         decision: 'allow-session',
@@ -106,7 +148,7 @@ export function allowChoices(
       },
       items: [
         once,
-        { decision: 'allow-turn', label: t('thread.allow.label.turn'), line: scopeLine(t('thread.allow.line.allEdits')) }
+        { decision: 'allow-turn', label: t('thread.allow.label.turn'), line: edits }
       ]
     }
   }
@@ -116,11 +158,6 @@ export function allowChoices(
       ? []
       : [{ decision: 'allow-turn', label: t('thread.allow.label.turn'), line: nounLine('thread.allow.line.turn', noun) }]
   if (request.canSession === false) return { primary: once, items: turn }
-  const primary: ScopeItem = {
-    decision: 'allow-session',
-    label: t('thread.allow.label.session'),
-    line: nounLine('thread.allow.line.session', noun, { span })
-  }
   const all: ScopeItem[] = isCommand(request)
     ? [
         {
@@ -131,5 +168,5 @@ export function allowChoices(
         }
       ]
     : []
-  return { primary, items: [once, ...turn, ...all] }
+  return { primary: session(), items: [once, ...turn, ...all] }
 }

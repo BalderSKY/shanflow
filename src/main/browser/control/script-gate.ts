@@ -5,6 +5,7 @@ import { raceSignal } from '../abort'
 import { pageSource } from '../cdp/page-reader'
 import { browserError } from '../errors'
 import { isLocalOrigin, parseUrl } from '../local-page'
+import { isProjectUrl } from '../project-url'
 import type { SiteGateDeps } from './site-gate'
 
 const originOf = (url: string): string => {
@@ -23,8 +24,8 @@ export class ScriptGate {
   }
 
   public localOrigin(page: BrowserPage, origin: string, frameUrl: string): boolean {
+    if (isProjectUrl(origin === '://' ? frameUrl : origin)) return page.url.startsWith('file:') && this.localUrl(page.sessionId, page.url)
     if (origin === '://') return this.localUrl(page.sessionId, frameUrl)
-    if (origin === 'file://') return page.url.startsWith('file:') && this.localUrl(page.sessionId, page.url)
     return isLocalOrigin(origin)
   }
 

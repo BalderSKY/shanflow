@@ -5,6 +5,7 @@ import { app, shell, type DownloadItem, type Event, type WebContents } from 'ele
 import type { DownloadSink, GuestDownload } from '../guest-driver'
 import { uniqueDownloadPath } from '../menu/download-name'
 import { markDownloaded } from '../menu/quarantine'
+import { shownUrl } from '../project-url'
 
 export type DownloadOwner = (guest: WebContents) => { pageId: string; sessionId: string } | undefined
 
@@ -39,7 +40,7 @@ export class ElectronDownloads {
     const path = uniqueDownloadPath(app.getPath('downloads'), item.getFilename(), (p) => existsSync(p) || this.reserved(p))
     item.setSavePath(path)
     const id = `d${++this.seq}`
-    const row: GuestDownload = { id, ...at, name: basename(path), path, site: hostOf(wc.getURL()), received: 0, total: item.getTotalBytes(), state: 'progress', at: Date.now() }
+    const row: GuestDownload = { id, ...at, name: basename(path), path, site: hostOf(shownUrl(wc.getURL())), received: 0, total: item.getTotalBytes(), state: 'progress', at: Date.now() }
     this.arriving.set(id, { row, item, sentAt: 0 })
     this.paths.set(id, path)
     this.sink?.started(row)
@@ -85,7 +86,7 @@ export class ElectronDownloads {
       return this.sink?.removed(id)
     }
     const received = a.item.getReceivedBytes()
-    if (state === 'completed') await markDownloaded(a.row.path, a.item.getURL()).catch(() => undefined)
+    if (state === 'completed') await markDownloaded(a.row.path, shownUrl(a.item.getURL())).catch(() => undefined)
     const ended = state === 'completed' ? { state: 'done' as const, total: received } : { state: 'failed' as const }
     this.sink?.changed({ ...a.row, received, ...ended })
   }

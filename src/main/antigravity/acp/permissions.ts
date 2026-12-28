@@ -5,6 +5,8 @@ import { decide, type DecideCtx } from '../approvals'
 import type { ToolDecideParams, ToolRef } from '../step-types'
 import type { AcpPayload } from './acp-step'
 import type { AgyProfile } from './agy-profile'
+import type { ReadFence } from './read-fence'
+import { reviewVerdict } from './review-verdict'
 import { diffOf, toolNameOf, toolRefOf } from './tool-map'
 import type {
   PermissionOption,
@@ -59,6 +61,7 @@ export interface PermissionHost {
   readonly roots: readonly string[]
   readonly toolNames: AgyProfile['toolNames']
   readonly signal: AbortSignal
+  readonly review?: ReadFence | undefined
   mode(): PermissionMode
   requestPermission: StartTurnParams['requestPermission']
   commandApproved(toolCallId: string): void
@@ -74,13 +77,14 @@ export class AcpPermissions {
   public async answer(req: PermissionRequest, signal: AbortSignal): Promise<PermissionOutcome> {
     const stop = AbortSignal.any([signal, this.host.signal])
     if (stop.aborted) return CANCELLED
-    const p = this.paramsOf(req)
+    const payload = payloadOf(this.host.known(req.toolCall.toolCallId), req.toolCall)
+    const p = this.paramsOf(payload)
     const early = this.host.runEarly(p.tool, stop)
     if (early) {
       await early
       return stop.aborted ? CANCELLED : outcomeFor(req.options, 'allow')
     }
-    const verdict = await this.verdict(p, this.ctxOf(p), stop)
+    const verdict = (this.host.review && reviewVerdict(this.host.review, payload, p.tool)) ?? await this.verdict(p, this.ctxOf(p), stop)
     if (stop.aborted || verdict === 'cancelled') return CANCELLED
     const outcome = outcomeFor(req.options, verdict)
     if (verdict === 'deny') this.host.denied(req.toolCall)
@@ -88,9 +92,8 @@ export class AcpPermissions {
     return outcome
   }
 
-  private paramsOf(req: PermissionRequest): ToolDecideParams {
+  private paramsOf(payload: AcpPayload): ToolDecideParams {
     const { sessionId, turnId, toolNames } = this.host
-    const payload = payloadOf(this.host.known(req.toolCall.toolCallId), req.toolCall)
     return { sessionId, turnId, stepId: payload.toolCallId, tool: decideTool(payload, toolNames) }
   }
 

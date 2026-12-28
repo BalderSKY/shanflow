@@ -16,9 +16,9 @@ import type { QuitFacts, UpdateSheetView, UpdateState } from './app-release'
 import type { ReplayedWork, TaskEvent, WakeTask } from './history'
 import type { ElicitationEvent } from './mcp-elicitation'
 import type { MessagingEvent } from './messaging'
-import type { ModelId } from './models'
+import type { ModelId, PermissionMode } from './models'
 import type { NestingEvent } from './nesting'
-import type { AuthReason, FailureKind } from './notice'
+import type { AuthReason, FailureKind, IgnoredSetting } from './notice'
 import type { ScheduleEvent } from './schedule'
 import type { NoteEvent } from './notes'
 import type { PluginsEvent } from './plugins'
@@ -26,6 +26,7 @@ import type { PermissionEvent } from './permissions'
 import type { PhoneEvent } from './phone'
 import type { RemoteSyncEvent, RemoteSyncStatus } from './remote-sync'
 import type { RequestsEvent } from './requests'
+import type { SessionMapEvent } from './session-map'
 import type { SteerTraits } from './session-options'
 import type { ProviderStatus } from './settings'
 import type { SmartRunEvent } from './terminal'
@@ -34,7 +35,7 @@ import type { ToolWindowsEvent } from './tool-windows'
 import type { WorktreeEvent } from './worktree-api'
 
 export type SessionEvent =
-  | (BaseEvent & { type: 'turn.started'; turnId: string; wake?: WakeTask[]; steerTraits?: SteerTraits })
+  | (BaseEvent & { type: 'turn.started'; turnId: string; wake?: WakeTask[]; steerTraits?: SteerTraits; commandsUnasked?: PermissionMode; startedAt?: number })
   | (BaseEvent & { type: 'assistant.delta'; turnId: string; text: string; itemId?: string })
   | (BaseEvent & {
       type: 'thinking'
@@ -75,6 +76,7 @@ export type SessionEvent =
   | (BaseEvent & { type: 'assistant.retracted'; turnId: string })
   | (BaseEvent & { type: 'limit.autoContinued'; at: number; clientMsgId: string; text: string })
   | (BaseEvent & { type: 'conversation.reset' })
+  | (BaseEvent & { type: 'conversation.renewed'; itemId: string })
   | (BaseEvent & {
       type: 'status'
       status: SessionStatus
@@ -82,6 +84,7 @@ export type SessionEvent =
       atRest?: true | undefined
     })
   | (BaseEvent & { type: 'attention.open' })
+  | (BaseEvent & { type: 'settings.ignored'; settings: IgnoredSetting[] })
   | (BaseEvent & { type: 'turn.notice'; failed: boolean; text: string })
   | (BaseEvent & {
       type: 'usage'
@@ -135,6 +138,7 @@ export type AgentEvent =
   | NestingEvent
   | ScheduleEvent
   | BoardEvent
+  | SessionMapEvent
   | RequestsEvent
   | NoteEvent
   | PermissionEvent

@@ -11,5 +11,7 @@ export const composerCommands: { [K in keyof ComposerApi]: BridgeFn<K> } = {
   setAppEngineSkillEnabled: command('setAppEngineSkillEnabled'),
   listFiles: command('listFiles'),
   listProjectPalette: command('listProjectPalette'),
-  listProjectFiles: command('listProjectFiles')
+  listProjectFiles: command('listProjectFiles'),
+  loadDrafts: command('loadDrafts'),
+  saveDraft: command('saveDraft')
 }

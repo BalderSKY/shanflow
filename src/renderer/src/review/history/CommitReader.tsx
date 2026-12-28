@@ -48,7 +48,7 @@ export function CommitReader({
   const files = diff?.files ?? []
   if (findings?.alone) return <>{findings.alone}</>
   const file = commitFile(h)
-  if (!file) return diff ? <p className="review-empty">{t('review.history.noFiles')}</p> : null
+  if (!file) return diff ? <p className="review-empty">{t(diff.unreadable ? 'review.empty.unreadable' : 'review.history.noFiles')}</p> : null
   const steps = fileSteps(files, file, (f) => history.openFile(f.path))
   return (
     <DiffPane

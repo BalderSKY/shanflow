@@ -10,5 +10,6 @@ export const terminalCard = (item: McpItem): ActionCard => app.terminalCard(appC
 export function computerCard(item: McpItem): ActionCard | undefined {
   if (app.isComputerCall(item)) return app.computerCard(appCall(item))
   if (app.isChromeExtCall(item)) return app.chromeExtCard(appCall(item))
-  return app.isBoardCall(item) ? app.boardCard(appCall(item)) : undefined
+  if (app.isBoardCall(item)) return app.boardCard(appCall(item))
+  return app.isSessionMapCall(item) ? app.sessionMapCard(appCall(item)) : undefined
 }

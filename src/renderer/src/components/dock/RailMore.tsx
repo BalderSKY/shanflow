@@ -9,6 +9,7 @@ import { trace } from '../lib/trace'
 import { useT } from '../../i18n'
 import { SwitchMark } from '../controls'
 import { BoardMoreRow } from '../board/BoardMoreRow'
+import { SessionMapMoreRow } from '../session-map/SessionMapMoreRow'
 
 const log = trace('dock')
 
@@ -66,6 +67,7 @@ export function RailMore({ railRef, onClosed }: { railRef: React.RefObject<HTMLE
             <span className="key">{chordLabel('rail.tasks')}</span>
           </button>
           <BoardMoreRow onPick={close} />
+          <SessionMapMoreRow onPick={close} />
           <div className="rail-div" />
           <button
             className="ka"

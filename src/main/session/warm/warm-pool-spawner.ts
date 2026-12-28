@@ -10,6 +10,7 @@ import type { CompactionWindowResolver } from '../compact/compaction-window'
 import type { TurnConfigResolver } from '../turn/turn-config'
 import type { RunCallbackFactory } from '../turn/run-callbacks'
 import type { WarmParkManager } from './warm-park'
+import { conversationGone } from '../gone-conversation'
 import { bootAndPark, type WarmBootDeps } from './warm-boot'
 import { logger } from '../../platform/logger'
 
@@ -80,26 +81,25 @@ export class WarmPoolSpawner {
 
   public preWarmNew(projectId: string, options?: OptionOverrides): void {
     if (this.preWarmTimer) clearTimeout(this.preWarmTimer)
-    const timer = setTimeout(() => {
-      this.preWarmTimer = undefined
+    const timer = setTimeout(async () => {
       const project = this.ports.projectStore.getProject(projectId)
-      if (!project) return
-      const slot = this.warmNewSlot
-      if (slot?.projectId === projectId) {
-        if (this.reviving.has(slot.sessionId)) return
-        if (
-          this.warmPark.parkedRun(slot.sessionId) &&
-          slot.fingerprint === this.newSessionFingerprint(slot.sessionId, project, options)
-        )
-          return
-        this.discardWarmNewSlot()
-      } else if (slot) {
-        this.discardWarmNewSlot()
-      }
-      void this.warmNewBoot(project, options)
+      const waitsForSend = project && (await this.ports.agent.hasProjectSettings?.(project.path).catch(() => true))
+      if (this.preWarmTimer !== timer) return
+      this.preWarmTimer = undefined
+      if (project) this.warmNew(project, options, !!waitsForSend)
     }, PREWARM_DEBOUNCE_MS)
     timer.unref?.()
     this.preWarmTimer = timer
+  }
+
+  private warmNew(project: Project, options: OptionOverrides | undefined, waitsForSend: boolean): void {
+    const slot = this.warmNewSlot
+    if (slot?.projectId === project.id) {
+      if (this.reviving.has(slot.sessionId)) return
+      if (this.warmPark.parkedRun(slot.sessionId) && slot.fingerprint === this.newSessionFingerprint(slot.sessionId, project, options)) return
+    }
+    this.discardWarmNewSlot()
+    if (!waitsForSend) void this.warmNewBoot(project, options)
   }
 
   private draftNewSession(sessionId: string, project: Project, options: OptionOverrides | undefined): Session {
@@ -170,7 +170,7 @@ export class WarmPoolSpawner {
     const session = this.ports.sessionStore.getSession(sessionId)
     if (!session) throw new Error(`Unknown session: ${sessionId}`)
     const agentSessionId = session.agentSessionId
-    if (!agentSessionId || !isClaudeSession(session)) return Promise.resolve(null)
+    if (!agentSessionId || !isClaudeSession(session) || conversationGone(this.ports, session)) return Promise.resolve(null)
     const config = this.config.resolveTurnConfig(session, {})
     const fingerprint = turnConfigFingerprint(config)
     slog.info(`[${sessionId.slice(0, 8)}] REVIVE (promptless resume → park warm), model=${config.model}`)
@@ -195,7 +195,7 @@ export class WarmPoolSpawner {
     if (!session || !isClaudeSession(session)) return null
     const config = this.config.resolveTurnConfig(session, {})
     const { appTools, checkDiagram } = this.callbacks.forSession(sessionId, session.projectPath)
-    const agentSessionId = session.agentSessionId
+    const agentSessionId = conversationGone(this.ports, session) ? undefined : session.agentSessionId
     const from = agentSessionId
       ? this.resumeOf(session, agentSessionId, config)
       : { sessionId, sessionName: session.title, spawnEnv: this.spawnEnvOf(sessionId, config) }

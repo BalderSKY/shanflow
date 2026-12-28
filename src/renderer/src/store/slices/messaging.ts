@@ -7,6 +7,7 @@ import { trace } from '../../components/lib/trace'
 import type { EventHandlers, Slice, StoreGet } from './kit'
 import type { ThreadItem } from '../thread-types'
 import { answerCard } from '../answer-card'
+import { messagesOnScreen } from '../dock-visibility'
 import { requestSnap } from './thread-snap'
 
 const api = window.api
@@ -31,19 +32,17 @@ export function seedSendTrust(
 }
 
 export function refreshConversations(get: StoreGet, sid: string): void {
-  if (get().activeId !== sid) return
+  if (get().activeId !== sid || !messagesOnScreen(get())) return
   get().loadConversations(sid)
-  const peer = get().focusedPeerId
+  const peer = get().messagesPeer[sid]
   if (peer) get().loadChatHistory(sid, peer)
 }
 
 export interface MessagingSlice {
   inbox: Record<string, number>
-  inboxPeers: Record<string, Record<string, number>>
   sendTrust: Record<string, { all: boolean; targets: string[] }>
   conversations: Record<string, ConversationSummary[]>
   chatHistory: Record<string, ChatMessage[]>
-  focusedPeerId: string | null
 
   answerDisambiguation(requestId: string, targetSessionId: string | null): Promise<void>
   answerSendConfirm(requestId: string, send: boolean, trust?: boolean, editedBody?: string): Promise<void>
@@ -51,18 +50,13 @@ export interface MessagingSlice {
   setSendTrust(sessionId: string, all: boolean, targets: string[]): void
   loadConversations(sessionId: string): Promise<void>
   loadChatHistory(sessionId: string, peerId: string): Promise<void>
-  openFocusedConv(peerId: string): void
-  closeFocusedConv(): void
-  markPeerRead(peerId: string): void
 }
 
 export const createMessagingSlice: Slice<MessagingSlice> = (set, get) => ({
   inbox: {},
-  inboxPeers: {},
   sendTrust: {},
   conversations: {},
   chatHistory: {},
-  focusedPeerId: null,
 
   async answerDisambiguation(requestId, targetSessionId) {
     log('answerDisambiguation', { requestId, chosen: targetSessionId })
@@ -109,30 +103,6 @@ export const createMessagingSlice: Slice<MessagingSlice> = (set, get) => ({
     set((s) => ({
       chatHistory: { ...s.chatHistory, [`${sessionId}::${peerId}`]: messages }
     }))
-  },
-
-  openFocusedConv(peerId) {
-    const active = get().activeId
-    if (!active) return
-    set({ focusedPeerId: peerId })
-    get().loadChatHistory(active, peerId)
-    get().markPeerRead(peerId)
-  },
-
-  closeFocusedConv() {
-    set({ focusedPeerId: null })
-  },
-
-  markPeerRead(peerId) {
-    const active = get().activeId
-    if (!active) return
-    const unread = get().inboxPeers[active]?.[peerId] ?? 0
-    if (unread === 0) return
-    set((s) => ({
-      inboxPeers: { ...s.inboxPeers, [active]: { ...s.inboxPeers[active], [peerId]: 0 } },
-      inbox: { ...s.inbox, [active]: Math.max(0, (s.inbox[active] ?? 0) - unread) }
-    }))
-    api.markRead(active, peerId).catch(() => {})
   }
 })
 
@@ -148,14 +118,7 @@ export const messagingEvents: EventHandlers<
 > = {
   inbox: (set, get, e) => {
     const active = get().activeId
-    const counts = { ...e.counts }
-    const peers: Record<string, Record<string, number>> = {}
-    for (const [id, byPeer] of Object.entries(e.peers)) peers[id] = { ...byPeer }
-    if (active) {
-      counts[active] = 0
-      if (peers[active]) peers[active] = {}
-    }
-    set({ inbox: counts, inboxPeers: peers })
+    set({ inbox: active ? { ...e.counts, [active]: 0 } : e.counts })
   },
 
   'message.injected': (set, get, e) => {
@@ -163,7 +126,7 @@ export const messagingEvents: EventHandlers<
     log('message.injected', { sid, from: e.from, steer: !!e.steer })
     const cid = e.steer ? e.clientMsgId : undefined
     appendItem(set, sid, {
-      ...userBubble(e.clientMsgId ?? nextId(), { text: e.body }, !!cid),
+      ...userBubble(e.clientMsgId ?? nextId(), { text: e.body, images: e.images }, !!cid),
       from: e.from,
       ...(e.title ? { title: e.title } : {}),
       ...(e.needsResponse !== undefined ? { needsResponse: e.needsResponse } : {}),
@@ -240,6 +203,7 @@ export const messagingEvents: EventHandlers<
       id: nextId(),
       role: 'confirm',
       requestId: e.requestId,
+      targetId: e.targetId,
       targetTitle: e.targetTitle,
       projectId: e.projectId,
       projectName: e.projectName,

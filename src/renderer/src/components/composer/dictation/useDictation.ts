@@ -20,7 +20,7 @@ export function useDictation(cx: Composer) {
   const request = useStore((s) => s.dictateRequest)
   const appLang: DictationLang = t.locale === 'vi' ? 'vi' : 'en'
   const [card, setCard] = useState<DictCard>(null)
-  const [note, setNote] = useFadingNote()
+  const [note, setNote] = useFadingNote(cx.text)
   const run = useListening(cx, (why) => (why === 'failed' ? setCard('cantrun') : setNote(why)))
   const { start, callOff } = useStart()
   const chordAt = useRef(0)
@@ -64,7 +64,7 @@ export function useDictation(cx: Composer) {
     toggle()
   }
 
-  useEffect(() => () => (callOff(), run.cancel()), [activeId])
+  useEffect(() => () => (callOff(), run.cancel(), setNote(null)), [activeId])
   const first = useRef(request)
   useEffect(() => {
     if (request === first.current) return
@@ -87,7 +87,7 @@ export function useDictation(cx: Composer) {
       void useStore.getState().cancelDictationDownload()
     },
     openSettings: () => void api.openMicrophoneSettings(),
-    ...guardedComposer(cx, run.latest, run.phaseRef, run)
+    ...guardedComposer(cx, run.latest, run.phaseRef, { stop: run.stop, stopToSend: run.stopToSend, sent: () => setNote(null) })
   }
 }
 

@@ -2,6 +2,7 @@
 export * from './session-store'
 export * from './schedule-store'
 export * from './board-store'
+export * from './session-map-store'
 export * from './schedule-launcher'
 export * from './schedule-notifier'
 export * from './turn-notices'
@@ -16,6 +17,7 @@ export * from './plan-usage-cache-store'
 export * from './settings-store'
 export * from './worktree-git-service'
 export * from './agent-run'
+export * from './background-commands'
 export * from './steer-control'
 export * from './turn-config'
 export * from './agent-runner'
@@ -24,6 +26,7 @@ export * from './engine-carry'
 export * from './transcript-store'
 export * from './chat-store'
 export * from './queue-store'
+export * from './draft-store'
 export * from './subagent-store'
 export * from './interrupted-store'
 export * from './answered-question-store'
@@ -70,6 +73,7 @@ export * from './computer-host'
 export * from './chrome-extension'
 export * from './bash-rules'
 export * from './claude-rules'
+export * from './conversation-limits'
 export * from './machine-identity'
 export * from './usage-store'
 export * from './usage-transport'
@@ -93,6 +97,7 @@ import type { AgentRunner } from './agent-runner'
 import type { TranscriptStore } from './transcript-store'
 import type { ChatStore } from './chat-store'
 import type { QueueStore } from './queue-store'
+import type { DraftStore } from './draft-store'
 import type { SubAgentStore } from './subagent-store'
 import type { InterruptedStore } from './interrupted-store'
 import type { AnsweredQuestionStore } from './answered-question-store'
@@ -127,6 +132,7 @@ import type { BrowserPort } from './browser'
 import type { SavedSites } from './saved-sites'
 import type { ScheduleStore } from './schedule-store'
 import type { BoardStore } from './board-store'
+import type { SessionMapStore } from './session-map-store'
 import type { TerminalsPort } from './terminals'
 import type { FolderLifecycle } from './folder-lifecycle'
 import type { ComputerDesktop } from './computer'
@@ -154,6 +160,7 @@ export interface Ports {
   transcripts: TranscriptStore
   chatStore: ChatStore
   queues?: QueueStore
+  drafts?: DraftStore
   subagents: SubAgentStore
   interrupted: InterruptedStore
   answeredQuestions?: AnsweredQuestionStore
@@ -189,6 +196,7 @@ export interface Ports {
   savedSites?: SavedSites
   schedules?: ScheduleStore
   boards?: BoardStore
+  sessionMaps?: SessionMapStore
   terminals?: TerminalsPort
   folders?: FolderLifecycle
   bashRules?: BashRules

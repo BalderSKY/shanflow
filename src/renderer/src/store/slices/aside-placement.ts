@@ -3,7 +3,7 @@ import type { PlacementMode } from '../../components/lib/placement/mode'
 import type { AsideState } from '../types'
 import type { Slice, StoreGet, StoreSet } from './kit'
 import { floatedFacet, panelOpen, reviewDockShown } from '../dock-visibility'
-import { TOOL_IDS, type ToolId } from '../tool-slot'
+import { putFloatAway } from '../side-slot'
 import { patchPanel } from '../aside-asks'
 import { asideOpen } from '../aside-selectors'
 import { usage } from '../../usage'
@@ -79,8 +79,8 @@ export const createAsidePlacementSlice: Slice<AsidePlacementSlice> = (set, get) 
     countOpening(get)
     const s = get()
     if (s.asidePlacement === 'dock') return s.showFacet('asides')
-    const floated = floatedFacet(s) as ToolId | null
-    if (s.asidePlacement === 'float' && !asideOpen(s) && floated && TOOL_IDS.includes(floated)) s.dismissTool(floated)
+    const floated = floatedFacet(s)
+    if (s.asidePlacement === 'float' && !asideOpen(s) && floated) putFloatAway(s, floated)
     setActiveOpen(set, get, (open) => !open)
   }
 })

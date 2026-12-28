@@ -20,8 +20,10 @@ const ACCOUNT_REFUSALS: Record<string, ClaudeRefusal> = {
   org_signin_ended: 'org-ended'
 }
 
-const accountRefusal = (msg: SdkMessage): ClaudeRefusal | undefined =>
-  ACCOUNT_REFUSALS[(msg as { startup_failure_reason?: string }).startup_failure_reason ?? '']
+const startupFailureReason = (msg: SdkMessage): string | undefined =>
+  (msg as { startup_failure_reason?: string }).startup_failure_reason
+
+const accountRefusal = (msg: SdkMessage): ClaudeRefusal | undefined => ACCOUNT_REFUSALS[startupFailureReason(msg) ?? '']
 
 function classifyFailure(
   msg: SdkMessage,
@@ -45,21 +47,17 @@ export function resultEnd(msg: SdkMessage, stopped: boolean, walled: boolean): {
 }
 
 function failureText(msg: SdkMessage): string | undefined {
-  if (accountRefusal(msg)) return resultErrorText(msg) ?? 'Claude Code didn’t start.'
-  const refusal = worktreeRefusal(msg)
-  if (!refusal && !resultIndicatesApiFailure(msg)) return undefined
+  const refusal = startRefusal(msg)
+  if (refusal) return refusal
+  if (!resultIndicatesApiFailure(msg)) return undefined
   const status = (msg as SdkResultFrame).api_error_status
-  return (
-    refusal ?? resultErrorText(msg) ?? `The turn failed${typeof status === 'number' ? ` (API error ${status})` : ''}.`
-  )
+  return resultErrorText(msg) ?? `The turn failed${typeof status === 'number' ? ` (API error ${status})` : ''}.`
 }
 
-function worktreeRefusal(msg: SdkMessage): string | undefined {
-  const reason = (msg as { startup_failure_reason?: string }).startup_failure_reason
-  const lead = reason ? WORKTREE_REFUSALS[reason] : undefined
-  if (!lead) return undefined
-  const why = resultErrorText(msg)
-  return why ? `${lead} ${why}` : lead
+function startRefusal(msg: SdkMessage): string | undefined {
+  const reason = startupFailureReason(msg)
+  if (!reason) return undefined
+  return [WORKTREE_REFUSALS[reason], resultErrorText(msg)].filter(Boolean).join(' ') || 'Claude Code didn’t start.'
 }
 
 export interface ResultDeps {

@@ -32,8 +32,7 @@ function backgroundRoot(t: SessionTask, tasks: readonly SessionTask[]): SessionT
 }
 
 export function outlivesTurn(t: SessionTask, tasks: readonly SessionTask[]): boolean {
-  const root = backgroundRoot(t, tasks)
-  return !!root && !root.movedBySteer
+  return !!backgroundRoot(t, tasks)
 }
 
 export function backgroundWork(tasks: Record<string, SessionTask> | undefined): SessionTask[] {

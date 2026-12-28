@@ -52,7 +52,7 @@ export async function fileDiff(
   path: string,
   untracked: boolean,
   opts: FileDiffOpts = {}
-): Promise<string> {
+): Promise<string | undefined> {
   const { base, oldPath, ignore } = opts
   const ign = diffIgnoreFlags(ignore)
   try {
@@ -61,7 +61,7 @@ export async function fileDiff(
     return await git(cwd, [...DIFF, ...ign, base ?? 'HEAD', '--', path])
   } catch (e) {
     clog.debug(`fileDiff failed for ${path}: ${e instanceof Error ? e.message : e}`)
-    return ''
+    return undefined
   }
 }
 

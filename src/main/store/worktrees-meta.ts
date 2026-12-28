@@ -16,9 +16,10 @@ export interface PersistedWorktree {
   outside?: true
   dismissed?: true
   nested?: true
+  missing?: true
 }
 
-export const listedWorktree = (meta: PersistedWorktree): boolean => !meta.agentEntered && !meta.dismissed && !meta.nested
+export const listedWorktree = (meta: PersistedWorktree): boolean => !meta.agentEntered && !meta.dismissed && !meta.nested && !meta.missing
 
 export const madeByApp = (meta: PersistedWorktree, branch: string): boolean =>
   meta.madeBranch ? branch === meta.madeBranch : meta.createdBranch && branch === defaultWorktreeBranch(meta.name)

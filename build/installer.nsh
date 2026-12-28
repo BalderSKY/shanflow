@@ -114,4 +114,29 @@
       ExecShell "open" "https://shanflow.dev/feedback/uninstall?version=${VERSION}"
     ${EndIf}
   ${EndIf}
+
+  ; B-237: Windows can keep a program's files in use after it was ended: for a moment, or half a minute on a busy PC. The
+  ; removal that follows this macro tries once and skips them. So move them to the temp folder, which Windows allows, with
+  ; the function an update uses, and delete them there as soon as they are free. A reinstall (--updated) has its own retry.
+  ${IfNot} ${isUpdated}
+    SetOutPath $TEMP
+    ${For} $R1 1 20
+      RMDir /r $INSTDIR
+      ${IfNot} ${FileExists} "$INSTDIR\*.*"
+        ${ExitFor}
+      ${EndIf}
+      CreateDirectory "$PLUGINSDIR\old-install"
+      Push ""
+      Call un.atomicRMDir
+      Pop $R0
+      Sleep 500
+    ${Next}
+    ${For} $R1 1 120
+      RMDir /r "$PLUGINSDIR\old-install"
+      ${IfNot} ${FileExists} "$PLUGINSDIR\old-install\*.*"
+        ${ExitFor}
+      ${EndIf}
+      Sleep 500
+    ${Next}
+  ${EndIf}
 !macroend

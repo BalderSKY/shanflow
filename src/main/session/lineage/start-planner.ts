@@ -13,11 +13,13 @@ import type {
   WorktreeSetupInfo
 } from '@shared/protocol'
 import { isRunOnlyEffort } from '@shared/protocol'
-import { engineModelId, enginesWith, modelEngine, planAllowed, sessionEngine } from '@shared/engines'
+import { engineModelId, enginesWith, modelEngine, sessionEngine } from '@shared/engines'
+import { modeOnto } from '@shared/modes'
 import { startTitle } from '@shared/nesting'
 import { freeName, slugFromTask, stripWtPrefix, worktreeNameFromTitle } from '@shared/worktree-names'
 import type { Ports } from '../../ports'
-import { WORKTREES_DIR, type WorktreeCoordinator } from '../worktree-coordinator'
+import type { WorktreeCoordinator } from '../worktree-coordinator'
+import { WORKTREES_DIR } from '../worktree-offers'
 import type { TurnConfigResolver } from '../turn/turn-config'
 import type { StartRequest } from '../messaging/cross-session-tools'
 import type { EngineGate } from './engine-gate'
@@ -109,7 +111,7 @@ export class StartPlanner {
     const same = engine === sessionEngine(parent)
     const model = this.model(request, asked, engine) ?? (same ? inherited.model : undefined)
     const effort: ThinkingMode | undefined = request.effort ?? (same ? clampEffort(inherited.thinking) : undefined)
-    const mode: PermissionMode = review || (inherited.permissionMode === 'plan' && !planAllowed(engine)) ? 'default' : inherited.permissionMode
+    const mode: PermissionMode = review ? 'default' : modeOnto(sessionEngine(parent), engine, inherited.permissionMode)
     return { engine, folder: review ? 'here' : folder, mode, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
   }
 

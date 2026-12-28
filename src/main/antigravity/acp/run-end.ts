@@ -3,7 +3,9 @@ import { AGY_SIGNED_OUT_MESSAGE } from '@shared/antigravity'
 import { AcpRpcError, ACP_LOCAL } from './wire/rpc-error'
 import { ACP_ERROR, type StopReason, type Usage as AcpUsage } from './wire/types'
 import { isAgyVerifyReply, knownFailure, stoppedCopy, type AgyTurnEnd, type FailureCopy } from '../errors'
+import { FolderGoneError } from '../folder-gone'
 import type { Usage } from '../step-types'
+import type { StartTurnParams, TurnCompleteInfo } from '../../ports'
 
 const other = (message: string): FailureCopy => ({ failure: 'other', message })
 
@@ -39,12 +41,17 @@ export function answerEnd(end: AgyTurnEnd, answer: string | undefined, last = an
 export const spokenEnd = (end: AgyTurnEnd, said: { answerText: string; lastAnswer: string | undefined } | undefined): AgyTurnEnd =>
   answerEnd(end, said?.answerText, said?.lastAnswer)
 
+export const phoneStop = (end: AgyTurnEnd, { attach }: Pick<StartTurnParams, 'attach'>): Pick<TurnCompleteInfo, 'maybeStoppedOnPhone'> =>
+  attach && end.end !== 'interrupted' ? { maybeStoppedOnPhone: true } : {}
+
 export const isPassing = (end: AgyTurnEnd): boolean => end.end === 'failed' && end.copy.passing === true
 
 export const failedEnd = (copy: FailureCopy): AgyTurnEnd => ({ end: copy.planLimit ? 'planLimit' : 'failed', copy })
 
-export function failureOf(err: unknown, started: boolean): FailureCopy {
-  if (err instanceof AcpRpcError && err.code === ACP_ERROR.authRequired) return { failure: 'auth', authReason: 'signed-out', message: AGY_SIGNED_OUT_MESSAGE }
+export function failureOf(err: unknown, started: boolean, needsOwnKey = false): FailureCopy {
+  if (err instanceof FolderGoneError) return other(err.message)
+  const authRequired = err instanceof AcpRpcError && err.code === ACP_ERROR.authRequired
+  if (authRequired || (needsOwnKey && !started)) return { failure: 'auth', authReason: 'signed-out', message: AGY_SIGNED_OUT_MESSAGE }
   if (err instanceof AcpRpcError && err.code === ACP_LOCAL.gone) return stoppedCopy()
   const message = err instanceof Error ? err.message : String(err)
   if (!started) return other(`Antigravity couldn’t start this turn: ${message}`)

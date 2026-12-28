@@ -548,6 +548,13 @@
   max-height: min(70vh, 520px);
   overflow-y: auto;
 }
+.perm-foot {
+  margin-top: 4px;
+  padding: 6px var(--sp-2);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-label);
+  color: var(--text-3);
+}
 .perm-option {
   display: flex;
   width: 100%;
@@ -1434,11 +1441,21 @@
   border-radius: 50%;
   background: var(--text-2);
 }
-.cbar .spacer {
-  flex: 1;
+.trust-seat {
+  flex: 1 0 auto;
+  display: flex;
+  justify-content: flex-end;
 }
-.cbar .spacer + * {
+.bar-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
   margin-left: auto;
+}
+.bar-end.recording {
+  flex: 1;
+  min-width: 0;
 }
 .icon-btn {
   width: 26px;
@@ -2075,11 +2092,14 @@
 .ctext .fref .dir {
   color: var(--text-3);
 }
-.ctext .fref:hover .n {
+.ctext .fref[data-kind='folder'] {
+  cursor: text;
+}
+.ctext .fref[data-kind='file']:hover .n {
   text-decoration-style: solid;
   text-decoration-color: var(--text-2);
 }
-.ctext .fref:hover svg {
+.ctext .fref[data-kind='file']:hover svg {
   stroke: var(--text-2);
 }
 .mention-pop {

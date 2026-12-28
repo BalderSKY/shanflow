@@ -6,7 +6,7 @@ import { frontmatterField, skillDescription } from '@shared/skill-frontmatter'
 
 export const SKILL_ROOTS: readonly string[] = ['.agents/skills', '.agent/skills']
 
-async function searchedFolders(cwd: string): Promise<string[]> {
+export async function searchedFolders(cwd: string): Promise<string[]> {
   const folders: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
     folders.push(dir)

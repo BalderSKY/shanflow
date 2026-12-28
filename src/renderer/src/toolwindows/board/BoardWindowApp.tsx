@@ -2,14 +2,15 @@
 import { useEffect, useMemo } from 'react'
 import type { ToolScope } from '@shared/protocol'
 import { ToolWindowFrame } from '../ToolWindowFrame'
-import { pressed } from '../toolKeys'
+import { useToolFindKey } from '../toolKeys'
 import { useToolPush } from '../toolPush'
 import { useT } from '../../i18n'
-import { openFocusedFind } from '../../shortcuts/findTargets'
 import { BoardHostProvider } from '../../components/board/board-host'
-import { BoardBody, boardHead, useBoardItemSlide } from '../../components/board/BoardBody'
-import { useLocalListSplit } from '../../components/lib/placement/ListLayout'
-import { BoardOff } from '../../components/board/BoardOff'
+import { BoardRoot } from '../../components/board/BoardBody'
+import { BoardActions, BoardTitle } from '../../components/board/BoardHead'
+import { BoardLayoutProvider } from '../../components/board/board-layout'
+import { useBoardFrame } from '../../components/board/useBoardFrame'
+import { useLocalListWidth } from '../../components/lib/placement/ListLayout'
 import { applyBoardPush, rereadSessionsOnFocus, useBoardWindow } from './boardWindowState'
 import { windowBoardHost } from './windowBoardHost'
 import './board-window.css'
@@ -20,37 +21,28 @@ export function BoardWindowApp({ scope }: { scope: ToolScope | null }): React.JS
   const projectId = useBoardWindow((s) => s.projectId)
   const projectName = useBoardWindow((s) => s.projectName)
   const board = useBoardWindow((s) => s.board)
-  const itemNumber = useBoardWindow((s) => s.boardItemOpen)
   const host = useMemo(() => windowBoardHost(projectId), [projectId])
-  const on = !!board?.on
-  const { stop, probe } = useLocalListSplit('board', on && itemNumber !== null, { itemKey: itemNumber })
-  const lt = useBoardItemSlide(board, on ? itemNumber : null, stop)
-  const head = boardHead(board, itemNumber, !stop.beside && !lt.cover)
+  const frame = useBoardFrame(host, board, useLocalListWidth('board'), true)
   useEffect(rereadSessionsOnFocus, [])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!e.defaultPrevented && pressed('find', e) && openFocusedFind()) e.preventDefault()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  useToolFindKey()
   useEffect(() => {
     document.title = projectName ? t('board.windowTitle', { project: projectName }) : t('board.title')
   }, [t, projectName])
 
   return (
     <BoardHostProvider value={host}>
-      <ToolWindowFrame
-        tool="board"
-        scope={scope}
-        offered={['float', 'dock', 'full']}
-        title={head.title}
-        actions={head.actions}
-        lead={lt.toggle}
-      >
-        <div className="bd-root">{board && (on ? <BoardBody board={board} guess="columns" stop={stop} slide={lt.slide} /> : <BoardOff />)}</div>
-        {probe}
-      </ToolWindowFrame>
+      <BoardLayoutProvider value={frame.layout}>
+        <ToolWindowFrame
+          tool="board"
+          scope={scope}
+          offered={['float', 'dock', 'full']}
+          title={<BoardTitle board={board} inWindow />}
+          actions={<BoardActions board={board} />}
+          lead={frame.lead}
+        >
+          <BoardRoot board={board} frame={frame} />
+        </ToolWindowFrame>
+      </BoardLayoutProvider>
     </BoardHostProvider>
   )
 }

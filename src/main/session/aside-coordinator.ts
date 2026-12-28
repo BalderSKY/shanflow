@@ -25,6 +25,7 @@ export interface AsideHost {
   requireSession(sessionId: string): Session
   forkAside(sessionId: string, source: EngineAsideSource, ask: AsideQuestion, stream: AsideStream): Promise<AsideAnswer | AsideError | null>
   emit(event: AsideEvent): void
+  folderGone?(session: Session): boolean
 }
 
 export interface AsideParts {
@@ -45,8 +46,10 @@ export class AsideCoordinator {
   ) {}
 
   public async askAside(sessionId: string, ask: AsideAsk): Promise<AsideReply | AsideError> {
-    const engine = sessionEngine(this.host.requireSession(sessionId))
+    const session = this.host.requireSession(sessionId)
+    const engine = sessionEngine(session)
     if (!capsOf(engine).asides) return { reason: 'unsupported', error: `Side chats aren’t available on ${ENGINE_NAME[engine]} yet.` }
+    if (this.host.folderGone?.(session)) return { reason: 'folder-gone', error: 'This session’s folder is gone.' }
     const key = asideKey(sessionId, ask.asideId)
     this.live.get(key)?.replace()
     const live = new LiveAsk(sessionId, ask, (e) => this.host.emit(e), this.parts.web)

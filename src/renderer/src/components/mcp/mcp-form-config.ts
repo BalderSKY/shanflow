@@ -18,10 +18,18 @@ export interface FormValues {
   envRows: EnvRow[]
 }
 
+export interface CatalogAsks {
+  required: string[]
+  optional: string[]
+  placeholders: string[]
+  minArgs: number
+}
+
 export interface FormSeed extends FormValues {
   name: string
   scope: McpConfigScope
   editing: string | null
+  asks?: CatalogAsks
 }
 
 export const WHO: [McpConfigScope, MessageKey, MessageKey][] = [
@@ -38,9 +46,10 @@ export const TRANSPORT_HINT: Record<Transport, string> = textRecord({
 
 export const isRemote = (t: Transport): boolean => t === 'sse' || t === 'http'
 
-export const canSubmit = (name: string, v: FormValues): boolean =>
+export const canSubmit = (name: string, v: FormValues, asks?: CatalogAsks): boolean =>
   name.trim().length > 0 &&
-  (v.transport === 'stdio' ? v.command.trim().length > 0 : v.url.trim().length > 0)
+  (v.transport === 'stdio' ? v.command.trim().length > 0 : v.url.trim().length > 0) &&
+  (!asks || hasAsked(v, asks))
 
 const quoteArg = (a: string): string => {
   if (a && !/[\s'"]/.test(a)) return a
@@ -67,9 +76,22 @@ export function splitArgs(text: string): string[] {
   return out
 }
 
-export function buildConfig(v: FormValues): McpServerConfig {
+const hasPlaceholder = (text: string, asks: CatalogAsks): boolean =>
+  asks.placeholders.some((p) => text.replaceAll(`$${p}`, '').includes(p))
+
+const isFilled = (text: string, asks: CatalogAsks): boolean => !!text.trim() && !hasPlaceholder(text, asks)
+
+const countArgs = (args: string[]): number => args.filter((a) => a.trim()).length
+
+function hasAsked(v: FormValues, asks: CatalogAsks): boolean {
+  const rows = asks.required.every((name) => v.envRows.some((r) => r.key.trim() === name && isFilled(r.value, asks)))
+  if (isRemote(v.transport)) return rows && isFilled(v.url, asks)
+  return rows && !hasPlaceholder(v.args, asks) && countArgs(splitArgs(v.args)) >= asks.minArgs
+}
+
+export function buildConfig(v: FormValues, asks?: CatalogAsks): McpServerConfig {
   const pairs = Object.fromEntries(
-    v.envRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value])
+    v.envRows.filter((r) => r.key.trim() && (!asks || isFilled(r.value, asks))).map((r) => [r.key.trim(), r.value])
   )
   const desc = v.description.trim() ? { description: v.description.trim() } : {}
   if (v.transport === 'stdio') {
@@ -91,12 +113,8 @@ export function buildConfig(v: FormValues): McpServerConfig {
 }
 
 export function configFromEntry(e: McpCatalogEntry): McpServerConfig {
-  const desc = e.desc ? { description: e.desc } : {}
-  if (e.transport === 'stdio') {
-    const a = e.args ?? []
-    return { type: 'stdio', command: e.command ?? '', ...(a.length ? { args: a } : {}), ...desc }
-  }
-  return { type: e.transport, url: e.url ?? '', ...desc }
+  const seed = seedFromEntry(e, 'local')
+  return buildConfig(seed, seed.asks)
 }
 
 export function seedBlank(): FormSeed {
@@ -136,15 +154,23 @@ export function seedFromServer(s: McpServerFull): FormSeed {
 }
 
 export function seedFromEntry(e: McpCatalogEntry, scope: McpConfigScope): FormSeed {
+  const args = e.args ?? []
+  const names = (required: boolean): string[] => e.inputs.flatMap((i) => (i.required === required ? [i.name] : []))
   return {
     name: e.key,
     scope,
     editing: null,
     transport: e.transport,
     command: e.command ?? '',
-    args: joinArgs(e.args ?? []),
+    args: joinArgs(args),
     url: e.url ?? '',
     description: e.desc,
-    envRows: e.inputs.map((key) => ({ key, value: '' }))
+    envRows: e.inputs.map((i) => ({ key: i.name, value: i.value })),
+    asks: {
+      required: names(true),
+      optional: names(false),
+      placeholders: e.placeholders,
+      minArgs: args.some((a) => e.placeholders.some((p) => a.includes(p))) ? countArgs(args) : 0
+    }
   }
 }

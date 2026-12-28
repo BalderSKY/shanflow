@@ -3,6 +3,7 @@ import { basename, resolve } from 'node:path'
 import type { AsideLookup } from '@shared/protocol'
 import type { CommandAction } from './server/protocol/v2/CommandAction'
 import type { ThreadItem } from './server/protocol/v2/ThreadItem'
+import { actionsOf } from './shell-wrap'
 
 type Found = Pick<AsideLookup, 'kind' | 'label' | 'target'>
 
@@ -41,7 +42,7 @@ export function lookupsOf(item: ThreadItem, state: AsideLookup['state']): AsideL
     return found ? [{ id: item.id, ...found, state }] : []
   }
   if (item.type !== 'commandExecution') return []
-  return item.commandActions.flatMap((action, i) => {
+  return actionsOf(item).flatMap((action, i) => {
     const found = fileOf(action, item.cwd)
     return found ? [{ id: `${item.id}:${i}`, ...found, state }] : []
   })

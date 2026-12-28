@@ -85,8 +85,7 @@ export function FileBody({
   wrap,
   scrollRef,
   find,
-  canWebview,
-  onOpenWindow,
+  onBrowse,
   noVirtual,
   git,
   image,
@@ -99,8 +98,7 @@ export function FileBody({
   wrap?: boolean | undefined
   scrollRef: React.RefObject<HTMLElement | null>
   find?: FindDecoration | undefined
-  canWebview?: boolean | undefined
-  onOpenWindow?: (() => void) | undefined
+  onBrowse?: ((path: string) => void) | undefined
   noVirtual?: boolean | undefined
   git?: GitLines | undefined
   image: ImageZoom
@@ -119,8 +117,7 @@ export function FileBody({
         wrap={wrap}
         scrollRef={scrollRef}
         find={find}
-        canWebview={canWebview}
-        onOpenWindow={onOpenWindow}
+        onBrowse={onBrowse}
         git={git}
       />
     )

@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { mkdir } from 'node:fs/promises'
 import type { EngineSkill, PluginCatalog, PluginInstalled, PluginMarketplace, PluginOffer, PluginPart, PluginPartKind, PluginRoster, PluginView } from '@shared/protocol'
 import type { EnginePlugins } from '../../ports'
 import type { AgyMarketplace, AgyMarketPlugin } from '../local/agy-data'
+import { runsOwnCommands } from '../local/project-files'
 import type { SpawnedAgy } from './process'
 import { runAgyCommand } from './usage'
 
@@ -13,6 +15,7 @@ const MARKETPLACE = 'Installed'
 export interface AgyPluginsDeps {
   spawn(argv: string[], cwd: string): SpawnedAgy
   marketplaces?: () => Promise<AgyMarketplace[]>
+  emptyDir?: string
   now?: () => number
   timeouts?: Timeouts
 }
@@ -114,12 +117,17 @@ const lastLine = (text: string): string | undefined =>
 export class AgyPlugins implements EnginePlugins {
   private readonly read = new Map<string, { at: number; list: AgyPluginEntry[] }>()
   private readonly inFlight = new Map<string, Promise<AgyPluginEntry[]>>()
+  private readonly sentIn = new Set<string>()
   private gen = 0
 
   public constructor(private readonly deps: AgyPluginsDeps) {}
 
+  public sent(cwd: string): void {
+    this.sentIn.add(cwd)
+  }
+
   public async roster(cwd: string): Promise<PluginRoster> {
-    const list = await this.list(cwd)
+    const list = await this.list(await this.listDir(cwd))
     return {
       engine: 'antigravity',
       marketplaces: list.length ? [{ name: MARKETPLACE, plugins: list.map(viewOf) }] : [],
@@ -128,7 +136,8 @@ export class AgyPlugins implements EnginePlugins {
   }
 
   public async catalog(cwd: string): Promise<PluginCatalog> {
-    const [markets, entries] = await Promise.all([this.deps.marketplaces?.() ?? [], this.list(cwd).catch((): AgyPluginEntry[] => [])])
+    const dir = await this.listDir(cwd)
+    const [markets, entries] = await Promise.all([this.deps.marketplaces?.() ?? [], this.list(dir).catch((): AgyPluginEntry[] => [])])
     const installed = new Set(entries.map((e) => e.name))
     return { engine: 'antigravity', marketplaces: markets.map((m) => marketOf(m, installed)) }
   }
@@ -149,10 +158,11 @@ export class AgyPlugins implements EnginePlugins {
     return Promise.reject(new Error('Antigravity has no hook trust step'))
   }
 
-  public skills(cwd: string, quick = false): Promise<EngineSkill[]> {
-    const kept = this.read.get(cwd)
+  public async skills(cwd: string, quick = false): Promise<EngineSkill[]> {
+    const dir = await this.listDir(cwd)
+    const kept = this.read.get(dir)
     const fresh = kept && this.now() - kept.at < FRESH_MS
-    const read = fresh ? Promise.resolve(kept.list) : this.list(cwd).catch((): AgyPluginEntry[] => [])
+    const read = fresh ? Promise.resolve(kept.list) : this.list(dir).catch((): AgyPluginEntry[] => [])
     const shown = !quick || fresh ? read : kept ? Promise.resolve(kept.list) : Promise.race([read, this.quickWait()])
     return shown.then((entries) =>
       entries
@@ -161,6 +171,13 @@ export class AgyPlugins implements EnginePlugins {
           e.skills.map((s): EngineSkill => ({ name: s.name, description: s.description ?? '', scope: 'user', path: `plugin:${e.name}/${s.name}`, enabled: true, plugin: e.name, readOnly: true }))
         )
     )
+  }
+
+  private async listDir(cwd: string): Promise<string> {
+    const { emptyDir } = this.deps
+    if (!emptyDir || this.sentIn.has(cwd) || !(await runsOwnCommands([cwd]))) return cwd
+    await mkdir(emptyDir, { recursive: true })
+    return emptyDir
   }
 
   private list(cwd: string): Promise<AgyPluginEntry[]> {
@@ -181,9 +198,9 @@ export class AgyPlugins implements EnginePlugins {
     return read
   }
 
-  private change(cwd: string, verb: string, id: string, timeoutMs: number): Promise<string> {
-    if (id.startsWith('-')) return Promise.reject(new Error(`“${id}” isn’t a plugin name.`))
-    return this.run(cwd, ['plugin', verb, id], timeoutMs).finally(() => {
+  private async change(cwd: string, verb: string, id: string, timeoutMs: number): Promise<string> {
+    if (id.startsWith('-')) throw new Error(`“${id}” isn’t a plugin name.`)
+    return this.run(await this.listDir(cwd), ['plugin', verb, id], timeoutMs).finally(() => {
       this.gen++
       this.read.clear()
       this.inFlight.clear()

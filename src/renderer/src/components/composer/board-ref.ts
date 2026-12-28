@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { Board, BoardItem } from '@shared/protocol'
-import { boardItemByNumber, boardStageName } from '@shared/board/board-read'
+import { boardItemByNumber, boardItemState, boardStageName, type BoardItemState } from '@shared/board/board-read'
 import { boardItemMark, buildBoardMarkSvg, type BoardMark } from '../board/marks/board-mark'
-import { boardItemState, type BoardItemState } from './board-pick'
 import type { BoardRefTag } from './board-ref-text'
 import type { MessageKey } from '@shared/i18n'
 import { getT } from '../../i18n'

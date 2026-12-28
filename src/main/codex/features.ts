@@ -16,6 +16,7 @@ export type CancelMode = 'stop' | 'kill' | 'lost' | 'finish'
 export interface RequestsHost {
   readonly sessionId: string
   readonly cwd: string
+  readonly review?: true | undefined
   readonly items: ItemIndex
   readonly requestPermission: StartTurnParams['requestPermission']
   readonly askUserInput: StartTurnParams['askUserInput']

@@ -22,7 +22,8 @@ export type BoardRowFacts =
   | { act: 'item'; did: 'take' | 'giveUp' | 'assign' | 'offHold'; item: number; to?: { name: string } }
   | { act: 'item'; did: 'edit'; item: number; text?: BoardEditedText | undefined; type?: string | undefined; movedTo?: string | undefined }
   | { act: 'status'; item: number; status: BoardShownStatus; reason?: string | undefined }
-  | { act: 'note' | 'removeOutput' | 'approve' | 'sendBack'; item: number; stage: string }
+  | { act: 'note' | 'removeOutput'; item: number; stage: string }
+  | { act: 'approval'; did: 'ask' | 'approve' | 'sendBack'; item: number; stage: string }
   | { act: 'finish'; item: number; stage: string; waits?: BoardReviewWait | undefined }
   | { act: 'skip' | 'moveBack'; item: number; stage: string; reason: string }
   | { act: 'open'; item?: number | undefined; shown: boolean }
@@ -135,7 +136,7 @@ function editFacts(lines: readonly string[]): BoardRowFacts | undefined {
   return m ? { act: 'item', did: 'edit', item: Number(m[1]), text: EDITED_BY_WORDS[m[2] ?? ''], type: unquote(m[3]), movedTo } : undefined
 }
 
-const UPDATE_READERS: readonly Reader[] = [heldFacts, assignFacts, statusFacts, noteFacts, skipFacts, moveBackFacts, editFacts, offHoldFacts]
+const UPDATE_READERS: readonly Reader[] = [heldFacts, assignFacts, statusFacts, noteFacts, skipFacts, moveBackFacts, editFacts, offHoldFacts, askFacts, finishFacts]
 
 function updateFacts(lines: readonly string[]): BoardRowFacts | undefined {
   for (const read of UPDATE_READERS) {
@@ -145,8 +146,13 @@ function updateFacts(lines: readonly string[]): BoardRowFacts | undefined {
   return undefined
 }
 
+function askFacts(lines: readonly string[]): BoardRowFacts | undefined {
+  const m = first(/^Asked for approval of (.+) on #(\d+): /)(lines)
+  return m ? { act: 'approval', did: 'ask', item: Number(m[2]), stage: m[1]! } : undefined
+}
+
 function finishFacts(lines: readonly string[]): BoardRowFacts | undefined {
-  const m = first(/^Finished (.+) on #(\d+): (?:it waits for review by (.+)\.|it moved to .+\.|it is done\.)$/)(lines)
+  const m = first(/^Finished (.+) on #(\d+): (?:it (?:is Waiting for approval|is In review|waits for review) by (.+)\.|it moved to .+\.|it is done\.)$/)(lines)
   if (!m) return undefined
   const reviewer = m[3]
   const waits: BoardReviewWait | undefined =
@@ -156,9 +162,9 @@ function finishFacts(lines: readonly string[]): BoardRowFacts | undefined {
 
 function reviewFacts(lines: readonly string[]): BoardRowFacts | undefined {
   const back = first(/^Sent (.+) on #(\d+) back\.$/)(lines)
-  if (back) return { act: 'sendBack', item: Number(back[2]), stage: back[1]! }
+  if (back) return { act: 'approval', did: 'sendBack', item: Number(back[2]), stage: back[1]! }
   const ok = first(/^Approved (.+) on #(\d+): /)(lines)
-  return ok ? { act: 'approve', item: Number(ok[2]), stage: ok[1]! } : undefined
+  return ok ? { act: 'approval', did: 'approve', item: Number(ok[2]), stage: ok[1]! } : undefined
 }
 
 function openFacts(lines: readonly string[]): BoardRowFacts | undefined {

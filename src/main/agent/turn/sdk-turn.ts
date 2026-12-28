@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { existsSync } from 'fs'
-import { query, type Query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { createInputQueue, type InputQueue } from '../../input-queue'
 import type { SdkMessage } from '../messages'
 import { logger } from '../../platform/logger'
@@ -18,6 +18,8 @@ import { awaitMcpGate, type McpGateDeps } from './mcp-gate'
 import { ApiActivity, type PlanUsageMemory } from '../plan-usage'
 import { generateSessionTitle } from './title-generator'
 import { loginShellEnvReady } from '../env'
+import { startClaude } from '../start-claude'
+import { ignoredNotice } from '../own-settings'
 import { endLeftoverEngine } from '../leftover-engine'
 import { turnSpawnEnv } from './options'
 
@@ -104,6 +106,7 @@ export class SdkTurn {
       ...base,
       status: params.status,
       settings,
+      sendNow: this.collab.sendNow,
       agentSessionId: () => this.agentSessionId
     })
     this.ends = {
@@ -186,12 +189,12 @@ export class SdkTurn {
     } catch (err) {
       if (this.abort.signal.aborted) return this.handleAbort()
       if (!this.timing.sawInit()) this.params.onStartFailed?.()
-      return outcomes.handleFailure(this.ends, this.failureOf(err))
+      return outcomes.handleFailure(this.ends, this.folderGone() ?? err)
     }
   }
 
-  private failureOf(err: unknown): unknown {
-    return existsSync(this.params.cwd) ? err : new Error(`This session's folder is gone: ${this.params.cwd}`)
+  private folderGone(): Error | undefined {
+    return existsSync(this.params.cwd) ? undefined : new outcomes.FolderGoneError(this.params.cwd)
   }
 
   private endedUnread(): boolean {
@@ -208,7 +211,7 @@ export class SdkTurn {
       return outcomes.runOutcome(this.collab.generations)
     } catch (err) {
       this.rejectReady(err)
-      return this.abort.signal.aborted ? this.handleAbort() : outcomes.handleFailure(this.ends, this.failureOf(err))
+      return this.abort.signal.aborted ? this.handleAbort() : outcomes.handleFailure(this.ends, this.folderGone() ?? err)
     }
   }
 
@@ -224,6 +227,8 @@ export class SdkTurn {
   }
 
   private async spawn(): Promise<Query> {
+    const gone = this.folderGone()
+    if (gone) throw gone
     await loginShellEnvReady()
     if (this.params.resume) await endLeftoverEngine(this.params.resume)
     await seedResumedPlan(this.params, this.collab.actions)
@@ -232,7 +237,7 @@ export class SdkTurn {
       `[${this.sessionId.slice(0, 8)}] spawn model=${this.params.model} resume=${this.params.resume ? 'yes' : 'fresh'} perm=${this.params.permissionMode}`
     )
     const options = { ...this.collab.options, env: turnSpawnEnv(this.params) }
-    this.handle = query({ prompt: this.input.iterable, options })
+    this.handle = await startClaude({ prompt: this.input.iterable, options }, ignoredNotice(this.sessionId, this.emit))
     this.collab.settings.seed()
     return this.handle
   }
@@ -247,6 +252,7 @@ export class SdkTurn {
         tlog.info(`[${this.sessionId.slice(0, 8)}] ${m.subtype} → ${this.bgTasks.size} bg task(s) live`)
       }
       this.collab.checkpoints.observe(m)
+      this.collab.sendNow.observe(m)
       this.collab.router.route(m)
     }
     outcomes.settleOpenWork(this.ends)

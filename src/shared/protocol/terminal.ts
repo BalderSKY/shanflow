@@ -103,7 +103,7 @@ export type PtyData =
 
 export type OpenTerminalResult =
   | { terminalId: string }
-  | { unavailable: true; reason: 'no-pty' | 'session-not-found' | 'limit' | 'spawn-failed' }
+  | { unavailable: true; reason: 'no-pty' | 'session-not-found' | 'limit' | 'spawn-failed' | 'folder-missing' }
 
 export interface TerminalInfo {
   terminalId: string

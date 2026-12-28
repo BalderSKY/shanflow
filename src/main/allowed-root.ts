@@ -4,6 +4,7 @@ import { resolve, sep, join, dirname, basename, isAbsolute } from 'path'
 import { homedir } from 'os'
 import { imageMime } from '@shared/file-lang'
 import { isSharePath } from '@shared/share-path'
+import { isGuardedFile } from './guarded-files'
 import type { ProjectStore } from './ports'
 
 export function viewerRoots(store: ProjectStore): string[] {
@@ -31,7 +32,7 @@ export function underAllowedRoot(p: string, roots: string[]): boolean {
 
 const GIT_METADATA = /(?:^|[\\/])(?:\.git|git~1)[. ]*(?:[\\/:]|$)/i
 
-export function writerPath(cwd: string, path: string, from = cwd): boolean {
+export function writerPath(cwd: string, path: string, from = cwd, bypass = false): boolean {
   if (!path || path.startsWith('~') || path.split(/[\\/]/).includes('..') || isSharePath(path)) return false
   const target = isAbsolute(path) ? path : join(from, path)
   try {
@@ -41,7 +42,8 @@ export function writerPath(cwd: string, path: string, from = cwd): boolean {
       at = dirname(at)
     }
     realpathSync.native(at)
-    return !GIT_METADATA.test(target) && !GIT_METADATA.test(canonicalPath(target)) && underAllowedRoot(target, [cwd])
+    const refused = (p: string): boolean => !bypass && (GIT_METADATA.test(p) || isGuardedFile(p))
+    return !refused(target) && !refused(canonicalPath(target)) && underAllowedRoot(target, [cwd])
   } catch {
     return false
   }

@@ -16,6 +16,7 @@ function sameFile(a: FileChange, b: FileChange): boolean {
     a.binary !== b.binary ||
     a.sizeDelta !== b.sizeDelta ||
     a.truncated !== b.truncated ||
+    a.unreadable !== b.unreadable ||
     a.hunks.length !== b.hunks.length
   )
     return false
@@ -42,6 +43,7 @@ export function reconcileSummary(
   if (
     identical &&
     prev.isGit === next.isGit &&
+    prev.unreadable === next.unreadable &&
     prev.additions === next.additions &&
     prev.deletions === next.deletions
   )

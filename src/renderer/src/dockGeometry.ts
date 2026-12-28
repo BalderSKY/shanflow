@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useStore, termDockShown, reviewDockShown, railAway, railFloatHeld, browserPageDocked } from './store'
-import { PANEL_FLOOR_PX, THREAD_DRAGGED_MIN_PX, THREAD_MIN_PX } from './components/lib/placement/mode'
+import { panelFloor, THREAD_DRAGGED_MIN_PX, THREAD_MIN_PX } from './components/lib/placement/mode'
 import { toolWidth } from './components/lib/placement/widths'
 import { dockTool } from './dockTool'
 import type { LiveTarget } from './components/lib/placement/liveWidth'
 import { TASKS_OPENING } from './components/agents/tasks-modes'
 import { BOARD_OPENING } from './components/board/board-modes'
+import { SESSION_MAP_OPENING } from './components/session-map/session-map-modes'
+import { MESSAGES_OPENING } from './components/messages/messages-modes'
 
 const WIDE_PANEL = {
   terminal: 'clamp(360px, 100% - 704px, 560px)',
@@ -30,6 +32,8 @@ function openingWidth(o: { forced: boolean; termDocked: boolean; pageDocked: boo
   if (o.termDocked) return WIDE_PANEL.terminal
   if (o.pageDocked) return WIDE_PANEL.browser
   if (o.tool === 'board') return BOARD_OPENING
+  if (o.tool === 'sessionMap') return SESSION_MAP_OPENING
+  if (o.tool === 'messages') return MESSAGES_OPENING
   return o.tool === 'tasks' ? TASKS_OPENING : 'var(--panel-w)'
 }
 
@@ -48,7 +52,7 @@ export function useDockGeometry(dockShown: boolean): DockGeometry {
   const opening = openingWidth({ forced: panelForcedOpen, termDocked, pageDocked, tool })
   const room = '100% - var(--main-left, 0px) - var(--dock-rail-w)'
   const chosenPanelW = toolWidth(tool, 'dock', `min(${opening}, calc(${room} - ${THREAD_MIN_PX}px))`)
-  const panelW = `max(${PANEL_FLOOR_PX}px, min(${chosenPanelW}, calc(${room} - ${THREAD_DRAGGED_MIN_PX}px)))`
+  const panelW = `max(${panelFloor(tool)}px, min(${chosenPanelW}, calc(${room} - ${THREAD_DRAGGED_MIN_PX}px)))`
   const dockW = dockShown ? dockWidth(dockCollapsed && !panelForcedOpen, away) : null
   const dockTrack = sideHidden ? null : dockW
   const railCol = dockW === 'var(--dock-rail-w)' && !sideHidden && !floatHeld

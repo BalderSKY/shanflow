@@ -3,13 +3,13 @@ import type { McpApproval, SettingsSourceSlice } from '../ports'
 
 export interface McpApprovalDeps {
   sources(projectPath: string): Promise<SettingsSourceSlice[]>
-  isTracked(projectPath: string, file: string): Promise<boolean>
+  ownPart(projectPath: string, local: SettingsSourceSlice): Promise<Pick<SettingsSourceSlice, 'enableAll' | 'enabled'>>
 }
 
 const union = (lists: (string[] | undefined)[]): string[] => [...new Set(lists.flatMap((l) => l ?? []))]
 
-export function resolveApproval(sources: SettingsSourceSlice[], localTracked: boolean): McpApproval {
-  const counts = sources.filter((s) => s.source === 'user' || s.source === 'managed' || (s.source === 'local' && !localTracked))
+export function resolveApproval(sources: SettingsSourceSlice[]): McpApproval {
+  const counts = sources.filter((s) => s.source === 'user' || s.source === 'managed' || s.source === 'local')
   const approveAll = counts.some((s) => s.source === 'managed' && s.enableAll)
     ? 'organization'
     : counts.some((s) => s.enableAll)
@@ -24,7 +24,9 @@ export function resolveApproval(sources: SettingsSourceSlice[], localTracked: bo
 
 export async function readMcpApproval(projectPath: string, deps: McpApprovalDeps): Promise<McpApproval> {
   const sources = await deps.sources(projectPath)
-  const local = sources.find((s) => s.source === 'local' && (s.enableAll || s.enabled?.length))
-  const localTracked = local ? !local.path || (await deps.isTracked(projectPath, local.path)) : false
-  return resolveApproval(sources, localTracked)
+  const owned = sources.map(async (s) => {
+    if (s.source !== 'local' || !(s.enableAll || s.enabled?.length)) return s
+    return { source: s.source, ...(s.disabled ? { disabled: s.disabled } : {}), ...(await deps.ownPart(projectPath, s)) }
+  })
+  return resolveApproval(await Promise.all(owned))
 }

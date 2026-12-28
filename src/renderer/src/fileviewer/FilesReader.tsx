@@ -50,7 +50,7 @@ export function FilesReader({
           </svg>
         </button>
       </div>
-      <ReaderBody reader={reader} image={image} imageTools onOpenWindow={onOpenWindow} />
+      <ReaderBody reader={reader} image={image} imageTools />
     </div>
   )
 }

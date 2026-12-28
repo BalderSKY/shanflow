@@ -5,6 +5,7 @@ import { workspacesOf } from '../conversation'
 import type { AcpNormalizer } from './normalize'
 import { AcpPermissions, type PermissionHost } from './permissions'
 import { answerElicitation } from './elicitation'
+import { ReadFence } from './read-fence'
 import type { Live } from './run-deps'
 import type { AcpListener } from './sessions'
 import type { AcpCloseReason } from './wire/connection'
@@ -14,6 +15,7 @@ export interface ListenerHost {
   readonly turnId: string
   readonly normalizer: AcpNormalizer
   readonly signal: AbortSignal
+  readonly home: string
   mode(): PermissionMode
   runEarly: PermissionHost['runEarly']
   accepted(live: Live): void
@@ -40,12 +42,14 @@ const anchorOf = (host: ListenerHost): QuestionAnchor => ({ turnId: host.turnId,
 
 function permissionsOf(host: ListenerHost, { session, pipeline }: Live): AcpPermissions {
   const { params, normalizer } = host
+  const [roots, { toolNames }] = [workspacesOf(params), session.profile]
   return new AcpPermissions({
     sessionId: params.sessionId,
     turnId: host.turnId,
     cwd: params.cwd,
-    roots: workspacesOf(params),
-    toolNames: session.profile.toolNames,
+    roots,
+    toolNames,
+    review: params.review && new ReadFence(roots, toolNames, host.home),
     signal: host.signal,
     mode: () => host.mode(),
     requestPermission: (r) => params.requestPermission({ ...r, anchor: anchorOf(host), ...(session.shared ? { foreign: true } : {}) }),

@@ -10,11 +10,13 @@ import { createTerminalServer } from '../terminal-tools'
 import { createComputerServer } from '../computer-tools'
 import { createChromeExtServer } from '../chrome-ext-tools'
 import { createBoardServer } from '../board-tools'
+import { createSessionMapServer } from '../session-map-tools'
 import { logger } from '../../platform/logger'
 import type { StartTurnParams } from '../types'
 import { buildTurnOptions } from './options'
 import { TurnUsage } from './usage'
 import { createCanUseTool } from './can-use-tool'
+import { CommandFolders } from './command-folders'
 import { AsideResponder } from './aside-responder'
 import { ContextMeter, type ContextUsageLite } from './context-meter'
 import { GenerationTracker, type GenerationEnd } from './generations'
@@ -24,9 +26,11 @@ import { ChangePointTracker } from './checkpoints'
 import type { TurnTiming } from './timing'
 import type { BackgroundTaskTracker } from './background-tasks'
 import type { HeldNotices } from './held-notices'
+import { SendNow } from './send-now'
 import type { ApiActivity, PlanUsageMemory } from '../plan-usage'
 import { LiveHandleControls } from './live-handle-controls'
 import { LiveSettings } from './live-settings'
+import { reviewGuard } from './review-guard'
 
 const tlog = logger('agent/turn')
 
@@ -56,6 +60,7 @@ export interface TurnCollaborators {
   router: MessageRouter
   aside: AsideResponder
   settings: LiveSettings
+  sendNow: SendNow
   controls: LiveHandleControls
   options: Options
 }
@@ -119,8 +124,9 @@ export function buildTurnCollaborators(seed: CollaboratorSeed): TurnCollaborator
     getHandle: seed.handle,
     isBusy: () => generations.hasPendingTurns() || seed.bgTasks.size > 0
   })
-  const options = buildOptions(seed, settings, router)
-  return { usage, meter, generations, actions, checkpoints, router, aside, settings, controls, options }
+  const sendNow = new SendNow(seed.handle)
+  const options = buildOptions(seed, settings, router, sendNow)
+  return { usage, meter, generations, actions, checkpoints, router, aside, settings, sendNow, controls, options }
 }
 
 export async function seedResumedPlan({ cwd, resume }: StartTurnParams, actions: ActionTracker): Promise<void> {
@@ -183,21 +189,26 @@ function buildRouter(seed: CollaboratorSeed, p: RouterParts): MessageRouter {
   })
 }
 
-function buildOptions(seed: CollaboratorSeed, settings: LiveSettings, router: MessageRouter): Options {
+function buildOptions(seed: CollaboratorSeed, settings: LiveSettings, router: MessageRouter, sendNow: SendNow): Options {
   const { params } = seed
+  const folders = new CommandFolders()
   return buildTurnOptions(params, {
     bypass: params.permissionMode === 'bypass',
     sdkModel: params.model,
-    canUseTool: createCanUseTool(params, () => settings.permissionMode()),
+    canUseTool: sendNow.closingCards(createCanUseTool(params, () => settings.permissionMode(), (id) => folders.take(id))),
+    commandFolders: folders.hook,
+    reviewGuard: params.review && reviewGuard(params.sessionId, seed.emit),
     messageBus: createMessageBus(params.appTools, params.sessionId),
     browser: createBrowserServer(params.appTools, params.sessionId),
     terminal: createTerminalServer(params.appTools, params.sessionId),
     computer: createComputerServer(params.appTools, params.sessionId),
     chromeExt: params.chromeExtension ? createChromeExtServer(params.appTools, params.sessionId) : undefined,
     board: params.board ? createBoardServer(params.appTools, params.sessionId) : undefined,
+    sessionMap: params.sessionMap ? createSessionMapServer(params.appTools, params.sessionId) : undefined,
     abort: seed.abort,
     onStderr: seed.onStderr,
     onCompactSummary: (summary) => router.onCompactSummary(summary),
-    onPrompt: seed.notices.onPrompt
+    onPrompt: seed.notices.onPrompt,
+    holdBack: sendNow.holdBack
   })
 }

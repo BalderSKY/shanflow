@@ -2,7 +2,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { AgentEvent } from '@shared/protocol'
 import { logger } from '../platform/logger'
-import type { AgentReport, AgentRun } from '../ports'
+import type { AgentReport, AgentRun, CommandsEnded } from '../ports'
 import { BackgroundAgents } from './background-agents'
 import type { CommandLedger } from './command-ledger'
 import { lateCompletionEvents } from './normalize-events'
@@ -13,6 +13,7 @@ export interface LateSink {
   sessionId: string
   cwd: string
   emit: (e: AgentEvent) => void
+  commandsEnded?: CommandsEnded | undefined
 }
 
 export interface RunLifecycle {
@@ -103,9 +104,12 @@ export class RunRegistry {
     else tell(report)
   }
 
+  public engaged(threadId: string): boolean {
+    return this.runs.has(threadId) || [...this.resuming.values()].includes(threadId)
+  }
+
   public busy(threadId: string): boolean {
-    const resumed = [...this.resuming.values()].includes(threadId)
-    return resumed || this.runs.has(threadId) || this.stopFlows.has(threadId) || this.ledger.openIn([threadId]).length > 0
+    return this.engaged(threadId) || this.stopFlows.has(threadId) || this.ledger.openIn([threadId]).length > 0
   }
 
   public sinkOf(threadId: string): LateSink | undefined {

@@ -21,7 +21,7 @@ export const runInTerminal = terminalTool({
   annotations: { title: TITLE.run_in_terminal, openWorldHint: false },
   run: async (call, input) => {
     if (!isOneLine(input.command)) throw terminalError.notOneLine()
-    call.gate.refuseInPlan(call)
+    call.gate.refuseReadOnly(call)
     const verdict = await call.gate.verdict(call.sessionId, input.command)
     if (verdict?.verdict === 'deny') throw terminalError.deniedByRule(verdict.rule)
     const term = await liveTerminalOf(call, input.terminal_id)

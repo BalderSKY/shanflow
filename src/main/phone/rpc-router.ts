@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { AgentEngine, Api, ApprovalKind, HistoryItem, PermissionMode, PermissionRequest, PlanDecision, Session, Workspace } from '@shared/protocol'
+import { permissionRowId, type AgentEngine, type Api, type ApprovalKind, type HistoryItem, type PermissionMode, type PermissionRequest, type PlanDecision, type Session, type Workspace } from '@shared/protocol'
 import { isConfigCommand, isLoopCommand } from '@shared/slash-commands'
 import { CALLS, fromBase64Url, PHONE_DECISIONS, type PhoneDecision, type CallName, type ChangedFile, type DecidedCard, type FileDiff, type HistoryReply, type NewSessionSetup, type PhoneSession, type PhoneWorkspace, type PushSubscriptionData, type SessionChoice, type SessionChoices, type SessionFile, type SessionLabels } from './wire'
 import { CallError, desktopOnly, id, MAX_ID, MAX_TEXT } from './call-error'
@@ -8,6 +8,7 @@ import { isPhase4, Phase4Route, type Picks } from './phase4-route'
 import { isPushEndpoint } from './push/web-push'
 import { denyCard } from './deny-card'
 import { isClaudeEdit } from './phone-card'
+import { withoutPictures } from './phone-view'
 import type { SessionLedger } from './session-ledger'
 
 export type PhoneCommand =
@@ -61,14 +62,19 @@ export { CallError }
 
 const MAX_PAGE = 500
 const DEFAULT_PAGE = 200
-const COMPUTER_ONLY_KINDS = new Set<ApprovalKind | undefined>(['permissions', 'computerEnable', 'computerApps', 'computerAccess'])
+const COMPUTER_ONLY_KINDS = new Set<ApprovalKind | undefined>(['permissions', 'computerEnable', 'computerApps', 'computerAccess', 'subAgent'])
 
 const answerOnComputer = (r: PermissionRequest): boolean =>
   (!!r.danger && r.danger !== 'egress') || COMPUTER_ONLY_KINDS.has(r.approvalKind)
 
 function drawnByEveryPhone(items: HistoryItem[], decided: DecidedCard[]): HistoryItem[] {
-  const told = new Set(decided.map((d) => d.request.id))
-  return items.filter((i) => i.kind !== 'cancelled' && i.kind !== 'auto-denied' && !(i.kind === 'denied' && told.has(i.request.id)))
+  const told = new Set(decided.map((d) => permissionRowId(d.request)))
+  return items.filter((i) => i.kind !== 'cancelled' && i.kind !== 'auto-denied' && !(i.kind === 'denied' && told.has(i.id)))
+}
+
+function stillRunning(item: HistoryItem, running: ReadonlySet<string>): HistoryItem {
+  if (item.kind !== 'action' || item.card.status !== 'done' || !running.has(item.card.id)) return item
+  return { ...item, card: { ...item.card, status: 'running' } }
 }
 
 export class PhoneRouter {
@@ -138,7 +144,8 @@ export class PhoneRouter {
     const all = drawnByEveryPhone((await this.handlers().getHistory(sessionId)).items, extras.decided)
     const end = typeof o.before === 'string' ? Math.max(0, all.findIndex((it) => it.id === o.before)) : all.length
     const start = Math.max(0, end - limit)
-    return { items: all.slice(start, end), more: start > 0, ...extras }
+    const running = this.ledger.runningActions(sessionId)
+    return { items: all.slice(start, end).map((i) => stillRunning(withoutPictures(i), running)), more: start > 0, ...extras }
   }
 
   private async session(args: unknown[], i: number): Promise<Session> {

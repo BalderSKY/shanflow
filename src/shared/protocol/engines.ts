@@ -33,6 +33,7 @@ export interface EngineAuth {
   email?: string | undefined
   binary?: EngineBinaryInfo | undefined
   detail?: string | undefined
+  ownKeySetUp?: true | undefined
   supportedVersions: string
   restartPending?: true | undefined
   modelCount: number
@@ -47,6 +48,7 @@ export interface EngineCapabilities {
   skills: 'claude-disk' | 'engine'
   mcp: 'claude-disk' | 'engine' | 'none'
   asides: boolean
+  keepsReadOnly: boolean
   rewind: boolean
   restoreFiles: boolean
   fork: boolean
@@ -56,7 +58,7 @@ export interface EngineCapabilities {
   nests: boolean
   subAgents: boolean
   unsend: boolean
-  stopEnds: 'commands' | 'moved-commands' | false
+  stopEnds: 'commands' | false
   idleCompact: boolean
   remote: 'claude-bridge' | 'codex-env' | 'session-command' | false
 }

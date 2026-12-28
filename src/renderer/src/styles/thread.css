@@ -235,7 +235,7 @@
 }
 .ctx-head {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   border: 0;
   background: transparent;
@@ -244,10 +244,16 @@
   font-size: var(--fs-ui);
   color: var(--text-3);
   padding: 2px 0;
+  text-align: left;
+}
+.ctx-head span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .ctx-head svg {
   width: 16px;
   height: 16px;
+  margin-top: calc((1lh - 16px) / 2);
   color: var(--danger, #c0524a);
   flex: none;
 }
@@ -364,6 +370,17 @@ button.compact-mark:is(:hover, .is-open) .cm-chev {
 }
 .compact-mark:is(.is-plain, .is-live) {
   cursor: default;
+}
+.compact-mark.is-renewed {
+  color: var(--text-2);
+}
+.compact-mark.is-renewed .cm-t {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 4px;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
 }
 .compact-mark.is-scope,
 .turn.assist .content > .compact-mark.is-scope:has(+ .answer-line) {
@@ -852,10 +869,10 @@ button.compact-mark:is(:hover, .is-open) .cm-chev {
 }
 .turn.assist .content > :is(.act, .fold.grp, .bgtask) {
   margin-top: 12px;
-  margin-bottom: 12px;
+  margin-bottom: calc(6px + var(--line-room));
 }
 .turn.assist .content > :is(.act, .fold.grp, .bgtask) + :is(.act, .fold.grp, .bgtask) {
-  margin-top: -6px;
+  margin-top: calc(-1 * var(--line-room));
 }
 .turn.assist .content > :is(.act, .fold.grp, .bgtask):first-child {
   margin-top: 0;
@@ -869,6 +886,18 @@ button.compact-mark:is(:hover, .is-open) .cm-chev {
   + .act.think.departing.swap
   + :is(.act, .fold.grp, .bgtask) {
   margin-top: 12px;
+}
+.turn.assist {
+  --line-room: max(0px, (max(var(--row-h), var(--fs-read) * var(--lh-ui) + 6px) - var(--fs-read) * var(--lh-read)) / 2);
+}
+.turn.assist > .content > :is(p, blockquote, ul, ol) {
+  --text-room: var(--line-room);
+}
+.turn.assist > .content > :is(p, blockquote, ul, ol, h1, h2, h3):first-child {
+  margin-top: var(--line-room);
+}
+.turn.assist > .content > :is(p, blockquote, ul, ol) + .turn-foot {
+  margin-top: calc(var(--sp-2) + var(--line-room));
 }
 .turn.assist > .content > p {
   scroll-margin-top: 52px;

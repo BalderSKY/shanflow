@@ -1,24 +1,15 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useState, type ReactNode } from 'react'
-import type { DangerKind, PermissionDecision, PermissionRequest } from '@shared/protocol'
+import type { DangerKind, PermissionRequest } from '@shared/protocol'
 import { langFromExt } from '@shared/file-lang'
 import { Diff } from '../../diff/Diff'
 import { PathRow } from '../actions/ActionBody'
 import { Delta } from '../actions/StatusMarks'
 import { useT } from '../../../i18n'
 import { richT } from '../../../i18n/rich'
-import {
-  commandText,
-  confirmPhrase,
-  cwdMeta,
-  dangerText,
-  grantsNetwork,
-  keyTip
-} from './approval-copy'
+import { commandText, cwdMeta, dangerText, grantsNetwork, writerNote } from './approval-copy'
 import { editDelta } from './edit-delta'
 import { siteParts } from './site-copy'
-import { cardChoice } from './card-keys'
-import { Button } from '../../controls'
 
 const WELL_LINES = 12
 const WELL_CHARS = 1200
@@ -47,6 +38,7 @@ function CommandBody({ request }: { request: PermissionRequest }) {
     <>
       <ClampedWell text={commandText(request.detail)} />
       {request.cwd && <div className="dc-note perm-meta">{cwdMeta(request.cwd)}</div>}
+      {request.outsideSandbox && <div className="dc-note perm-meta">{t('thread.approval.outsideSandboxNote')}</div>}
       {request.stdin && <div className="dc-note perm-meta">{t('thread.approval.stdinNote')}</div>}
     </>
   )
@@ -79,6 +71,15 @@ function SiteBody({ request }: { request: PermissionRequest }) {
 
 function DetailBody({ request }: { request: PermissionRequest }) {
   return <ClampedWell text={request.detail} />
+}
+
+function SubAgentBody({ request }: { request: PermissionRequest }) {
+  return (
+    <>
+      <div className="dc-quote perm-msg">{request.detail}</div>
+      <div className="dc-note">{writerNote(request)}</div>
+    </>
+  )
 }
 
 function FileChangeBody({ request }: { request: PermissionRequest }) {
@@ -160,6 +161,8 @@ export function ApprovalBody({ request }: { request: PermissionRequest }) {
     case 'browserUpload':
     case 'terminal':
       return <DetailBody request={request} />
+    case 'subAgent':
+      return <SubAgentBody request={request} />
     case 'browserProfile':
       return <InsteadOf label={request.detail} />
     case 'browserScript':
@@ -191,43 +194,6 @@ export function DangerLine({ danger }: { danger: DangerKind | undefined }) {
   if (danger === undefined) return null
   if (danger === 'egress') return <div className="dc-note">{dangerText(danger)}</div>
   return <WarningNote>{dangerText(danger)}</WarningNote>
-}
-
-export function DangerActs({ danger, onAnswer }: { danger: DangerKind; onAnswer: (d: PermissionDecision) => void }) {
-  const t = useT()
-  const [typed, setTyped] = useState('')
-  const phrase = confirmPhrase(danger)
-  return (
-    <div className="dc-acts perm-act">
-      {phrase && (
-        <input
-          className="dc-in"
-          placeholder={t('thread.approval.typeToAllow', { phrase })}
-          aria-label={t('thread.approval.typeToAllowCommand', { phrase })}
-          autoComplete="off"
-          spellCheck={false}
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-      )}
-      <Button
-        disabled={typed.trim() !== phrase}
-        {...keyTip(1, t('thread.approval.allowOnce'))}
-        {...cardChoice(1)}
-        onClick={() => onAnswer('allow-once')}
-      >
-        {t('thread.approval.allowOnce')}
-      </Button>
-      <Button
-        variant="default"
-        {...keyTip(2, t('common.deny'))}
-        {...cardChoice(2, 'safe')}
-        onClick={() => onAnswer('deny')}
-      >
-        {t('common.deny')}
-      </Button>
-    </div>
-  )
 }
 
 export function PermAside({ request }: { request: PermissionRequest }) {

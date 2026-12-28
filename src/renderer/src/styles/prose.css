@@ -5,7 +5,8 @@
 .user-bubble.md > code,
 .agent-detail-body :not(pre) > code,
 .aside-q code,
-.focused-conv .cm-bubble :not(pre) > code,
+.messages-panel .sent-body :not(pre) > code,
+.smap-prose .sent-body :not(pre) > code,
 .mag-content :not(pre) > code,
 .srun-candidates code,
 .srun-answers code,
@@ -30,7 +31,8 @@
 .assist pre,
 .srun-prose pre,
 .agent-detail-body pre,
-.focused-conv .cm-bubble pre,
+.messages-panel .sent-body pre,
+.smap-prose .sent-body pre,
 .mag-content pre,
 .fv-md pre,
 .review-diff .md-preview pre,
@@ -45,10 +47,6 @@
   line-height: var(--lh-read);
 }
 
-.focused-conv .cm-bubble pre {
-  padding: 9px 11px;
-}
-
 .mag-content pre {
   padding: 0.85em 1em;
   font-size: calc(1em * 12 / 13);
@@ -57,7 +55,8 @@
 .assist pre code,
 .srun-prose pre code,
 .agent-detail-body pre code,
-.focused-conv .cm-bubble pre code,
+.messages-panel .sent-body pre code,
+.smap-prose .sent-body pre code,
 .mag-content pre code,
 .fv-md pre code,
 .review-diff .md-preview pre code,
@@ -75,8 +74,10 @@
 .user-bubble.md b,
 .agent-detail-body strong,
 .agent-detail-body b,
-.focused-conv .cm-bubble strong,
-.focused-conv .cm-bubble b,
+.messages-panel .sent-body strong,
+.smap-prose .sent-body strong,
+.messages-panel .sent-body b,
+.smap-prose .sent-body b,
 .mag-content strong,
 .mag-content b,
 .review-diff .md-preview strong,

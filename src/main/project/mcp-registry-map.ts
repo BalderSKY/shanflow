@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { McpCatalogEntry } from '@shared/protocol'
+import type { McpCatalogEntry, McpCatalogInput } from '@shared/protocol'
 
 interface RegistryInput {
   name?: string
@@ -8,14 +8,17 @@ interface RegistryInput {
   isSecret?: boolean
   value?: string
   default?: string
-  variables?: Record<string, unknown>
+  variables?: RegistryVariables
   type?: string
   valueHint?: string
 }
 
+type RegistryVariables = Record<string, RegistryInput>
+
 interface RegistryRemote {
   type: string
   url: string
+  variables?: RegistryVariables
   headers?: RegistryInput[]
 }
 
@@ -75,31 +78,41 @@ export function serverKey(display: string): string {
   return short || slug || 'server'
 }
 
-function staticArgs(list: RegistryInput[] = []): { args: string[]; dropped: boolean } {
-  const args: string[] = []
-  let dropped = false
-  for (const a of list) {
-    const value = a.value
-    if (value === undefined || a.variables || value.includes('{')) {
-      dropped ||= !!a.isRequired
-      continue
-    }
-    if (a.type === 'named' && a.name) args.push(a.name, value)
-    else args.push(value)
-  }
-  return { args, dropped }
+const PLACEHOLDER = /(?<!\$)\{([\w.-]+)\}/g
+
+const placeholdersIn = (text: string): string[] => text.match(PLACEHOLDER) ?? []
+
+const given = (i?: RegistryInput): string => [i?.value, i?.default].map((v) => String(v ?? '')).find((v) => v.trim()) ?? ''
+
+const expand = (text: string, variables?: RegistryVariables): string =>
+  text.replace(PLACEHOLDER, (hole, name: string) => given(variables?.[name]) || hole)
+
+const placeholderFor = (a: RegistryInput): string =>
+  `{${(a.valueHint || a.name || '').replace(/^-+/, '').replace(/[^\w.-]+/g, '_') || 'value'}}`
+
+function commandArgs(list: RegistryInput[] = []): string[] {
+  return list.flatMap((a) => {
+    const flag = a.type === 'named' && a.name ? [a.name] : []
+    if (a.isRequired) return [...flag, expand(given(a), a.variables) || placeholderFor(a)]
+    const text = expand(a.value ?? '', a.variables)
+    return text && !placeholdersIn(text).length ? [...flag, text] : []
+  })
 }
 
-const asked = (list: RegistryInput[] = []): string[] =>
-  list.flatMap((v) => (v.name && (v.isSecret || v.isRequired) && !v.value && v.default === undefined ? [v.name] : []))
+function asked(list: RegistryInput[] = []): McpCatalogInput[] {
+  return list.flatMap((i) => {
+    const value = expand(given(i), i.variables)
+    const open = !value || placeholdersIn(value).length > 0
+    return i.name && (i.isRequired || (i.isSecret && open)) ? [{ name: i.name, required: !!i.isRequired, value }] : []
+  })
+}
 
-type Runnable = Pick<McpCatalogEntry, 'transport' | 'url' | 'command' | 'args' | 'inputs' | 'needsInput'>
+type Runnable = Pick<McpCatalogEntry, 'transport' | 'url' | 'command' | 'args' | 'inputs'>
 
 function fromRemote(remotes: RegistryRemote[] = [], type: 'streamable-http' | 'sse'): Runnable | null {
   const r = remotes.find((x) => x.type === type)
   if (!r) return null
-  const inputs = (r.headers ?? []).flatMap((h) => (h.name && h.isSecret ? [h.name] : []))
-  return { transport: r.type === 'sse' ? 'sse' : 'http', url: r.url, inputs, needsInput: inputs.length > 0 || r.url.includes('{') }
+  return { transport: r.type === 'sse' ? 'sse' : 'http', url: expand(r.url, r.variables), inputs: asked(r.headers) }
 }
 
 function launcher(p: RegistryPackage, runtime: string[], env: string[]): { command: string; args: string[] } | null {
@@ -114,13 +127,11 @@ function launcher(p: RegistryPackage, runtime: string[], env: string[]): { comma
 function fromPackage(packages: RegistryPackage[] = []): Runnable | null {
   for (const p of packages) {
     if ((p.transport?.type ?? 'stdio') !== 'stdio') continue
-    const runtime = p.registryType === 'oci' ? staticArgs(p.runtimeArguments) : { args: [], dropped: false }
+    const runtime = p.registryType === 'oci' ? commandArgs(p.runtimeArguments) : []
     const inputs = asked(p.environmentVariables)
-    const run = launcher(p, runtime.args, inputs)
+    const run = launcher(p, runtime, inputs.map((i) => i.name))
     if (!run) continue
-    const pkg = staticArgs(p.packageArguments)
-    const needsInput = inputs.length > 0 || runtime.dropped || pkg.dropped
-    return { transport: 'stdio', command: run.command, args: [...run.args, ...pkg.args], inputs, needsInput }
+    return { transport: 'stdio', command: run.command, args: [...run.args, ...commandArgs(p.packageArguments)], inputs }
   }
   return null
 }
@@ -130,6 +141,8 @@ export function toCatalogEntry(s: RegistryServer): McpCatalogEntry | null {
   if (!run) return null
   const name = displayName(s)
   const link = s.websiteUrl || s.repository?.url
+  const texts = [run.url ?? '', ...(run.args ?? []), ...run.inputs.map((i) => i.value)]
+  const placeholders = [...new Set(texts.flatMap(placeholdersIn))]
   return {
     id: s.name,
     key: serverKey(name),
@@ -138,6 +151,8 @@ export function toCatalogEntry(s: RegistryServer): McpCatalogEntry | null {
     desc: s.description ?? '',
     version: s.version ?? '',
     ...(link ? { link } : {}),
-    ...run
+    ...run,
+    placeholders,
+    needsInput: placeholders.length > 0 || run.inputs.some((i) => !i.value)
   }
 }

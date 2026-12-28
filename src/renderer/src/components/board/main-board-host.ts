@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import type { ProjectId } from '@shared/protocol'
 import { useStore } from '../../store'
 import { showProjectChange } from '../../store/project-change'
+import { imageDoc } from '../thread/prose/inlineDoc'
 import { sessionStatus } from '../../store/session-status'
 import type { BoardHost, BoardLive } from './board-host'
 
@@ -18,11 +19,13 @@ function mainBoardHost(projectId: ProjectId | null): BoardHost {
     store: useStore,
     projectId,
     board: () => (projectId ? s().boards[projectId] : null),
+    projectName: () => s().projects.find((p) => p.id === projectId)?.name ?? '',
     live: (_state, sessionId) => mainBoardLive(sessionId),
     history: async (itemId, limit) => (projectId ? s().loadBoardHistory(projectId, itemId, limit) : []),
     openSession: (sessionId) => void s().openSession(sessionId),
     openSettings: () => s().openSettings('boardproj', undefined, projectId ?? undefined),
     openFile: (path) => s().glanceFile(path),
+    openImage: (name, url) => s().glanceInline(name, imageDoc(url)),
     openChange: (change) => {
       if (projectId) void showProjectChange(s, projectId, change)
     }

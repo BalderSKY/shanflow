@@ -13,7 +13,8 @@ const TOOL_NAME: Record<ToolWindowTool, MessageKey> = {
   terminal: 'files.terminal.title',
   browser: 'files.browser.title',
   tasks: 'files.tasks.title',
-  board: 'board.title'
+  board: 'board.title',
+  sessionMap: 'session-map.title'
 }
 
 export function ToolWindowFrame({

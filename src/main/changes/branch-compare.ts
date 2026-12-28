@@ -45,16 +45,18 @@ const stdoutOf = (e: unknown): string => {
   return typeof out === 'string' ? out : ''
 }
 
-async function diffAgainstBranch(root: string, rel: string, path: string, branch: string): Promise<string> {
+async function diffAgainstBranch(root: string, rel: string, path: string, branch: string): Promise<string | undefined> {
   const tracked = await git(root, [...LIT, 'ls-files', '--error-unmatch', '--', rel]).then(
     () => true,
     () => false
   )
-  if (tracked) return git(root, [...LIT, ...DIFF, branch, '--', rel]).catch(() => '')
+  if (tracked) return git(root, [...LIT, ...DIFF, branch, '--', rel]).catch(() => undefined)
+  const theirs = await git(root, ['show', `${branch}:${rel}`]).catch(() => undefined)
+  if (theirs === undefined) return undefined
   const dir = await mkdtemp(join(tmpdir(), 'shanflow-cmp-'))
   try {
     const side = join(dir, basename(rel))
-    await writeFile(side, await git(root, ['show', `${branch}:${rel}`]))
+    await writeFile(side, theirs)
     return await git(root, [...DIFF, '--no-index', '--', side, path]).catch(stdoutOf)
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -71,11 +73,18 @@ export async function currentText(path: string): Promise<string | null> {
   }
 }
 
+const isAt = (cwd: string, spec: string): Promise<boolean> =>
+  git(cwd, ['rev-parse', '--verify', '--quiet', spec]).then(
+    () => true,
+    () => false
+  )
+
 export async function fileAtRef(cwd: string, ref: string, rel: string): Promise<string | null> {
   try {
     const text = await git(cwd, ['show', `${ref}:./${rel}`])
     return text.length > MAX_TEXT_BYTES || text.includes('\0') ? null : text
-  } catch {
+  } catch (e) {
+    if (await isAt(cwd, `${ref}:./${rel}`)) throw e
     return null
   }
 }
@@ -90,10 +99,7 @@ export async function diffFileWithBranch(path: string, branch: string): Promise<
   } catch {
     return { kind: 'failed', message: `No branch named ${branch}` }
   }
-  const onBranch = await git(root, ['cat-file', '-e', `${branch}:${rel}`]).then(
-    () => true,
-    () => false
-  )
+  const onBranch = await isAt(root, `${branch}:${rel}`)
   const raw = onBranch ? await diffAgainstBranch(root, rel, path, branch) : await fileDiff(root, rel, true)
   const file = fileChangeOf(rel, onBranch ? 'M' : 'A', raw)
   return { kind: 'diff', file, tip, onBranch, text: file.binary ? null : await currentText(path) }

@@ -16,6 +16,7 @@ import { EngineHead, useClaudeAccount } from './EngineStatus'
 import { OutputStyleRow } from './OutputStyleRow'
 import { FactDot } from '../lib/FactDot'
 import { Row } from './CodexRows'
+import { KeepConversationsRow } from './KeepConversationsRow'
 
 const log = trace('settings')
 
@@ -162,6 +163,7 @@ export function ClaudePanel({ active }: { project?: Project | undefined; active:
       <EngineHead engine="claude" />
       <AccountRow />
       <VersionRow />
+      <KeepConversationsRow active={active} />
       <NewSessionRows />
       <CompactionRows />
       <SetGroup label={t('settings.tab.tools')}>

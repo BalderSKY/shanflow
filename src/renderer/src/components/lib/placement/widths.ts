@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { PANEL_FLOOR_PX, THREAD_MIN_PX } from './mode'
+import { panelFloor, THREAD_MIN_PX } from './mode'
 import { LIST_RANGE, type ListTool, type ListWidth } from './listRange'
 
 export type WidthSlot = 'dock' | 'float' | 'list'
@@ -27,7 +27,7 @@ export const toolWidth = (tool: string, slot: WidthSlot, opening: string): strin
 const FLOAT_ROOM = '100% - var(--main-left, 0px) - var(--dock-track, 0px)'
 
 export const floatWidth = (tool: string, opening: string): string =>
-  `max(${PANEL_FLOOR_PX}px, min(${toolWidth(tool, 'float', `min(${opening}, calc(${FLOAT_ROOM} - ${THREAD_MIN_PX}px))`)}, calc(${FLOAT_ROOM})))`
+  `max(${panelFloor(tool)}px, min(${toolWidth(tool, 'float', `min(${opening}, calc(${FLOAT_ROOM} - ${THREAD_MIN_PX}px))`)}, calc(${FLOAT_ROOM})))`
 
 export function setToolWidth(tool: string, slot: WidthSlot, px: number | null): void {
   const all = read(keyOf(slot))

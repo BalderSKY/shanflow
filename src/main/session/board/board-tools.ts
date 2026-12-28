@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { z, type ZodRawShape } from 'zod'
 import type { Board, BoardActor, BoardItem, BoardTopic, Session } from '@shared/protocol'
-import { boardItemByNumber, boardOpenItems, boardShownStatus, sameBoardActor, sameName } from '@shared/board/board-read'
+import { boardItemByNumber, boardItemState, boardOpenItems, sameBoardActor, sameName } from '@shared/board/board-read'
 import { boardRefusal } from '@shared/board/board-refusals'
 import type { AppToolServer, SessionStore } from '../../ports'
 import { BOARD_SERVER } from '../../app-mcp-names'
@@ -13,11 +13,13 @@ import {
 } from './board-tool-defs'
 import { boardListText, boardReadText } from './board-tool-text'
 import { finishReply, reviewReply, updateReply } from './board-tool-replies'
+import type { BoardWaits } from './board-waits'
 import { createReply, setTopicReply, topicsReply, withBoardTopic, writeTopicReply } from './board-topic-replies'
 
 export interface BoardToolDeps {
   core: BoardCoreRef
   sessions: Pick<SessionStore, 'getSession' | 'listSessions'>
+  waits?: Pick<BoardWaits, 'start'> | undefined
 }
 
 type BoardToolName =
@@ -43,8 +45,7 @@ function listFilters(board: Board, caller: BoardCaller, a: Args<typeof LIST_SHAP
   return [
     ...(stage === undefined ? [] : [(i: BoardItem) => i.stageId === boardStageIdOf(board, stage)]),
     ...(type === undefined ? [] : [(i: BoardItem) => i.typeId === boardTypeIdOf(board, type)]),
-    ...(status === undefined ? [] : [(i: BoardItem) => boardShownStatus(i) === status]),
-    ...(a.waiting_for_review ? [(i: BoardItem) => boardShownStatus(i) === 'in_review'] : []),
+    ...(status === undefined ? [] : [(i: BoardItem) => boardItemState(board, i) === (status === 'waiting_for_approval' ? 'waiting' : status)]),
     ...(session === undefined ? [] : [(i: BoardItem) => holds(i, session)]),
     ...(a.mine ? [(i: BoardItem) => !!i.holder && sameBoardActor(i.holder, caller.actor)] : [])
   ]
@@ -70,7 +71,7 @@ const BOARD_TOOL_CALLS: Record<BoardToolName, BoardToolCall> = {
     const board = core.get(projectId)
     const item = boardItemByNumber(board, a.number)
     if (!item) return boardRefusal('no_such_item', `#${a.number}`).message
-    return boardReadText(board, item, core.history(projectId, item.id))
+    return boardReadText(board, item, core.history(projectId, item.id), core.images(projectId, item.number))
   }),
   board_create: withArgs('board_create', CREATE_SHAPE, createReply),
   board_update: withArgs('board_update', UPDATE_SHAPE, updateReply),
@@ -96,7 +97,8 @@ class BoardTools {
     const actor: BoardActor = { kind: 'session', sessionId: session.id, name: session.title }
     const { projectId } = session
     const projectSessions = (): Session[] => this.deps.sessions.listSessions().filter((s) => s.projectId === projectId)
-    return BOARD_TOOL_CALLS[tool]({ core, projectId, sessionId: session.id, actor, projectSessions }, args)
+    const submitted = (itemNumber: number): void => this.deps.waits?.start(session.id, projectId, itemNumber)
+    return BOARD_TOOL_CALLS[tool]({ core, projectId, sessionId: session.id, actor, projectSessions, submitted }, args)
   }
 }
 

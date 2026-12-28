@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { PermissionMode, Session } from '@shared/protocol'
+import { sessionEngine } from '@shared/engines'
+import type { AgentEvent, PermissionMode, Session } from '@shared/protocol'
 import type { AgentRun, Ports } from '../ports'
+import type { GateRegistryExtras } from './gates/gate-registry-extras'
 import type { RunStatusReader } from './run-status'
 import { busy } from './warm/warm-park'
 
@@ -45,4 +47,24 @@ export function applySessionMode(
   if (ports.sessionStore.getSession(id)?.readOnly) return
   ports.settings.saveSessionOptions(id, { permissionMode: mode })
   void liveRun(id)?.applyLiveMode?.(mode)
+}
+
+interface AcceptEditsDeps {
+  ports: Pick<Ports, 'sessionStore' | 'settings'>
+  emit(event: AgentEvent): void
+  liveRun(id: string): AgentRun | undefined
+  modeOf: LiveModes['modeOf']
+}
+
+export function acceptEditsSeam({ ports, emit, liveRun, modeOf }: AcceptEditsDeps): Required<Pick<GateRegistryExtras, 'acceptEdits' | 'inClaudeAsk'>> {
+  return {
+    acceptEdits: (id) => {
+      applySessionMode(ports, liveRun, id, 'acceptEdits')
+      emit({ type: 'sessions.refreshed' })
+    },
+    inClaudeAsk: (id) => {
+      const session = ports.sessionStore.getSession(id)
+      return !!session && !session.readOnly && sessionEngine(session) === 'claude' && modeOf(session) === 'default'
+    }
+  }
 }

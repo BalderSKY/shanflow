@@ -212,4 +212,4 @@ export interface ElicitationRequest {
 
 export type ElicitationResult = { action: 'accept'; content: Record<string, unknown> } | { action: 'decline' } | { action: 'cancel' }
 
-export const ACP_ERROR = { authRequired: -32000, resourceNotFound: -32002, methodNotFound: -32601 } as const
+export const ACP_ERROR = { authRequired: -32000, resourceNotFound: -32002, methodNotFound: -32601, internal: -32603 } as const

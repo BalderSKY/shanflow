@@ -12,20 +12,24 @@ import { BoardTypeChoices } from '../BoardTypeChoices'
 export function BoardItemType({ board, item }: { board: Board; item: BoardItem }) {
   const t = useT()
   const [pos, setPos] = useState<MenuPos | null>(null)
-  const name = boardTypeOf(board, item)?.name ?? item.typeId
-  if (item.closed || item.hold) return <span>{name}</span>
+  const type = (
+    <>
+      {item.typeId === BOARD_BUG_TYPE && <BoardBugGlyph />}
+      <span>{boardTypeOf(board, item)?.name ?? item.typeId}</span>
+    </>
+  )
+  if (item.closed || item.hold) return <span className="bdi-type">{type}</span>
   const close = (): void => setPos(null)
   return (
     <>
       <button
-        className="bdi-type"
+        className="bd-act bdi-type"
         data-tip={t('board-item.type.change')}
         aria-haspopup="menu"
         aria-expanded={pos !== null}
         onClick={(e) => setPos(pos ? null : formAt(e.currentTarget, e.detail === 0))}
       >
-        {item.typeId === BOARD_BUG_TYPE && <BoardBugGlyph />}
-        {name}
+        {type}
         <BoardHeadGlyph kind="chevron" />
       </button>
       {pos && (

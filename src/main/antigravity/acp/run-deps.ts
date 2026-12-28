@@ -39,6 +39,7 @@ export interface AcpRunDeps {
   settings(p: Pick<RemoteOpenFacts, 'model' | 'thinking'>): SessionSettings
   windows: AgyWindows
   signedOut(): void
+  userSettings?: { needOwnKey(): boolean; runUnasked(): boolean } | undefined
   live(run: AcpRun, on: boolean): void
   side?: AcpSideHandler | undefined
   workflowAgents?: AgyWorkflowAgents | undefined

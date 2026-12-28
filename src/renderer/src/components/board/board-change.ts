@@ -28,6 +28,8 @@ export function boardWithChange(board: Board, change: BoardChange): Board {
       return { ...board, topics: change.topics, items: withReplaced(board.items, change.items) }
     case 'folds':
       return { ...board, foldedRows: change.foldedRows }
+    case 'list':
+      return { ...board, list: change.list }
     default:
       return assertNever(change)
   }

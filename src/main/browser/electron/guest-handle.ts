@@ -14,6 +14,7 @@ import type {
 } from '../guest-driver'
 import type { NetworkLog, TrafficRow } from '../net/network-log'
 import { withTimeout } from '../abort'
+import { loadError, shownUrl } from '../project-url'
 import { logger } from '../../platform/logger'
 
 const MAX_SHOT_EDGE = 1568
@@ -30,7 +31,8 @@ export class ElectronGuestHandle implements GuestHandle {
 
   public constructor(
     private readonly wc: WebContents,
-    private readonly log: Pick<NetworkLog, 'rows'>
+    private readonly log: Pick<NetworkLog, 'rows'>,
+    private readonly address: (url: string) => string = (url) => url
   ) {
     this.cdp = debuggerChannel(wc)
   }
@@ -123,7 +125,7 @@ export class ElectronGuestHandle implements GuestHandle {
 
   public historyUrl(step: 'back' | 'forward'): string | undefined {
     const index = this.stepIndex(step)
-    return index === undefined ? undefined : this.wc.navigationHistory.getEntryAtIndex(index).url
+    return index === undefined ? undefined : shownUrl(this.wc.navigationHistory.getEntryAtIndex(index).url)
   }
 
   public traffic(): readonly TrafficRow[] {
@@ -157,7 +159,7 @@ export class ElectronGuestHandle implements GuestHandle {
   private starter(to: GuestNav): (() => void) | undefined {
     const wc = this.wc
     const history = wc.navigationHistory
-    if (typeof to === 'object') return () => void wc.loadURL(to.url).catch(() => {})
+    if (typeof to === 'object') return () => void wc.loadURL(this.address(to.url)).catch(() => {})
     switch (to) {
       case 'back':
       case 'forward': {
@@ -186,8 +188,8 @@ export class ElectronGuestHandle implements GuestHandle {
         resolve(outcome)
       }
       const stopped = (): void => done({ ok: true })
-      const failed = (...[, code, reason, , isMainFrame]: [unknown, number, string, string, boolean]): void => {
-        if (isMainFrame && code !== ERR_ABORTED) done({ ok: false, reason })
+      const failed = (...[, code, reason, url, isMainFrame]: [unknown, number, string, string, boolean]): void => {
+        if (isMainFrame && code !== ERR_ABORTED) done({ ok: false, reason: loadError(url, reason) })
       }
       const inPage = (_e: unknown, _url: string, isMainFrame: boolean): void => {
         if (isMainFrame) done({ ok: true })

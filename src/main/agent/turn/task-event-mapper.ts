@@ -39,7 +39,13 @@ interface TaskRecord {
   wakesSession: boolean
   model?: string
   shape?: { phases: number; agents: number }
+  wake?: Pick<WakeTask, 'kind' | 'title'>
   readonly totals: CompactionTotals
+}
+
+interface TaskEnds {
+  onWake?: (wake: WakeTask) => void
+  onAgentEnd?: (toolUseId: string, durationMs: number) => void
 }
 
 const HARNESS_NOTE = /^\[harness: [^\n]*\]\s*/
@@ -94,7 +100,7 @@ export class TaskEventMapper {
     private readonly emit: StartTurnParams['emit'],
     private readonly sessionId: string,
     private readonly droppedFor: (agentId: string) => number = () => 0,
-    private readonly onWake: (wake: WakeTask) => void = () => {}
+    private readonly ends: TaskEnds = {}
   ) {}
 
   public routeSystem(msg: SdkMessage, live: boolean): boolean {
@@ -138,11 +144,8 @@ export class TaskEventMapper {
       this.spawnByToolUse.set(toolUseId, { command, parentToolUseId })
   }
 
-  public onToolResult(toolUseId: string, toolUseResult: unknown, own: boolean): void {
+  public onToolResult(toolUseId: string): void {
     this.spawnByToolUse.delete(toolUseId)
-    const moved = toolUseResult as { backgroundTaskId?: string; backgroundedToDeliverMessage?: boolean } | undefined
-    if (!own || moved?.backgroundedToDeliverMessage !== true || !moved.backgroundTaskId) return
-    this.emit({ type: 'task.updated', sessionId: this.sessionId, taskId: moved.backgroundTaskId, patch: { movedBySteer: true } })
   }
 
   private recordOf(taskId: string): TaskRecord {
@@ -199,7 +202,11 @@ export class TaskEventMapper {
   private recordSpawn(m: TaskStartedMsg): void {
     const task = this.recordOf(m.task_id)
     task.startedAt = Date.now()
-    if (m.task_type === 'local_agent') task.isAgent = true
+    if (m.task_type === 'local_agent') {
+      task.isAgent = true
+      task.wake = { kind: 'agent', title: m.description }
+    }
+    if (m.task_type === 'local_workflow') task.wake = { kind: 'workflow', title: m.workflow_name ?? m.description }
     if (m.owned_by_subagent === true || m.skip_transcript === true) task.wakesSession = false
     if (m.tool_use_id !== undefined) this.taskIdByToolUse.set(m.tool_use_id, m.task_id)
   }
@@ -231,8 +238,10 @@ export class TaskEventMapper {
   }
 
   private settleNotification(m: TaskNotificationMsg, live: boolean): void {
-    const wake = this.wakeFromNotification(m)
-    if (wake) this.onWake(live ? wake : { ...wake, outputFile: m.output_file })
+    const durationMs = this.ranFor(m)
+    const wake = this.wakeFromNotification(m, durationMs)
+    if (wake) this.ends.onWake?.(live ? wake : { ...wake, outputFile: m.output_file })
+    if (this.tasks.get(m.task_id)?.isAgent && m.tool_use_id !== undefined && durationMs !== undefined) this.ends.onAgentEnd?.(m.tool_use_id, durationMs)
     if (!live) return
     this.emit({
       type: 'task.notification',
@@ -249,17 +258,22 @@ export class TaskEventMapper {
     if (m.tool_use_id !== undefined) this.taskIdByToolUse.delete(m.tool_use_id)
   }
 
-  private wakeFromNotification(m: TaskNotificationMsg): WakeTask | undefined {
+  private ranFor(m: TaskNotificationMsg): number | undefined {
+    const startedAt = this.tasks.get(m.task_id)?.startedAt
+    return m.usage?.duration_ms ?? (startedAt !== undefined ? Date.now() - startedAt : undefined)
+  }
+
+  private wakeFromNotification(m: TaskNotificationMsg, durationMs: number | undefined): WakeTask | undefined {
     const task = this.tasks.get(m.task_id)
     if (task?.wakesSession === false) return undefined
-    const startedAt = task?.startedAt
-    return wakeTask({
+    const wake = wakeTask({
       taskId: m.task_id,
       toolUseId: m.tool_use_id,
       status: m.status,
       summary: notificationSummary(m),
-      durationMs: m.usage?.duration_ms ?? (startedAt !== undefined ? Date.now() - startedAt : undefined),
+      durationMs,
       ...task?.shape
     })
+    return { ...wake, ...task?.wake }
   }
 }

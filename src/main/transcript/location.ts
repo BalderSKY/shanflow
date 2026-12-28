@@ -1,14 +1,15 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { existsSync, readdirSync } from 'fs'
+import { existsSync, readdirSync, statSync, type Dirent } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
+import { isMac } from '../platform/path-key'
 
 export const claudeConfigDir = (): string => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
 
 export const projectsRoot = (): string => join(claudeConfigDir(), 'projects')
 
 export function encodeProjectDir(projectPath: string): string {
-  return projectPath.replace(/[^a-zA-Z0-9]/g, '-')
+  return (isMac() ? projectPath.normalize('NFC') : projectPath).replace(/[^a-zA-Z0-9]/g, '-')
 }
 
 export function projectTranscriptsDir(projectPath: string): string {
@@ -26,6 +27,23 @@ export function transcriptDir(projectPath: string, agentSessionId: string, findM
   const name = `${agentSessionId}.jsonl`
   if (existsSync(join(own, name))) return own
   return findMoved(name) ?? own
+}
+
+export function conversationGone(projectPath: string, agentSessionId: string): boolean {
+  const name = `${agentSessionId}.jsonl`
+  try {
+    if (statSync(join(projectTranscriptsDir(projectPath), name), { throwIfNoEntry: false })) return false
+    const dirs = readdirSync(projectsRoot(), { withFileTypes: true }).filter((entry) => !entry.isFile())
+    return !dirs.some((dir) => holds(dir, name))
+  } catch {
+    return false
+  }
+}
+
+function holds(entry: Dirent, name: string): boolean {
+  const dir = join(projectsRoot(), entry.name)
+  if (!entry.isDirectory()) statSync(dir)
+  return !!statSync(join(dir, name), { throwIfNoEntry: false })
 }
 
 function movedTo(name: string): string | undefined {

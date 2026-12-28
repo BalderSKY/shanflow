@@ -8,6 +8,7 @@ import { useRibbonMotion, ribbonClass } from './thinking-motion'
 import { useDeparture } from '../hooks/useThinkingDeparture'
 import { getT, useT } from '../../../i18n'
 import type { ThinkingLine } from '../units'
+import { useCommandWait } from './command-wait'
 
 function ribbonLabel(item: ThinkingLine): { verb: string; dur?: string; meta?: string } {
   const t = getT()
@@ -55,7 +56,8 @@ export function ThinkingRow({ item }: { item: ThinkingLine }) {
   const expandable = item.text.length > 0
   const open = expandable && (m.departing && m.byHand ? true : (claim ?? posture === 'expanded'))
   const toggle = (): void => [item.id, ...(item.also ?? [])].forEach((id) => setThinkingClaim(id, !open))
-  const label = ribbonLabel(m.showLive ? { ...item, streaming: true } : item)
+  const waitingOn = useCommandWait(item)
+  const label = waitingOn ? { verb: t('thread.band.bgWait', { count: waitingOn }) } : ribbonLabel(m.showLive ? { ...item, streaming: true } : item)
   return (
     <div ref={m.rowRef} className={ribbonClass(m, open, expandable)}>
       <div

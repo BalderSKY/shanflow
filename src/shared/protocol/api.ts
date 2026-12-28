@@ -26,12 +26,14 @@ import type { OsApi } from './os'
 import type { PluginsApi } from './plugins'
 import type { ProjectApi, ProjectConfigApi } from './project-config'
 import type { ClaudeRulesApi } from './claude-rules'
+import type { ConversationLimitsApi } from './conversation-limits'
 import type { ProjectLinkApi } from './project-links'
 import type { RemoteSyncApi } from './remote-sync'
 import type { RequestsApi } from './requests'
 import type { PhoneApi } from './phone'
 import type { ImageApi, PinApi, SessionApi } from './session-api'
 import type { SearchApi } from './search'
+import type { SessionMapApi } from './session-map'
 import type { SessionToolsApi } from './session-tools'
 import type { TurnApi } from './session-options'
 import type { ProviderApi, SettingsApi } from './settings'
@@ -82,6 +84,7 @@ export interface Api
     NestingApi,
     ScheduleApi,
     BoardApi,
+    SessionMapApi,
     RequestsApi,
     ComposerApi,
     AsidesApi,
@@ -92,6 +95,7 @@ export interface Api
     ProviderApi,
     ProjectConfigApi,
     ClaudeRulesApi,
+    ConversationLimitsApi,
     McpApi,
     PluginsApi,
     ElicitationApi,

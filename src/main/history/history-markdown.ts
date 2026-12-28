@@ -5,7 +5,8 @@ type Last = 'user' | 'answer' | 'tool' | null
 
 export function historyMarkdown(title: string, engineName: string, page: HistoryPage): string {
   const out: string[] = [`# ${title}`]
-  if (page.droppedItems) out.push(`_${page.droppedItems} earlier items not included._`)
+  if (page.truncatedBytes) out.push(`_Earlier history not included (${(page.truncatedBytes / (1024 * 1024)).toFixed(1)} MB)._`)
+  else if (page.droppedItems) out.push(`_${page.droppedItems} earlier items not included._`)
   let last: Last = null
   for (const it of page.items) {
     const text = itemText(it)

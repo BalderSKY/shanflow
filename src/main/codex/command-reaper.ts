@@ -4,8 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { logger } from '../platform/logger'
 import { endWindowsTree } from '../platform/process-group'
 import type { ProcessRow, ProcessTable } from '../platform/process-table'
-import { unwrapShell } from './cards'
 import type { ReapTarget } from './command-ledger'
+import { unwrapShell } from './shell-wrap'
 
 export { psProcessTable, type ProcessRow, type ProcessTable } from '../platform/process-table'
 

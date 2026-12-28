@@ -6,7 +6,7 @@ import type { CompactFacts } from './compaction'
 import type { AgentEngine, BaseEvent } from './domain'
 import type { ModelReroute } from './engines'
 import type { AgentQuestion, BoardReviewNote, InboundDelivery, MessageProvenance, QuestionAnswer, SendOutcome } from './messaging'
-import type { ModelId } from './models'
+import type { ModelId, PermissionMode } from './models'
 import type { FamilyRelation, StoredNestRecord, UserNest } from './nesting'
 import type { FailureKind, TurnNotice } from './notice'
 import type { GateCancelReason, PermissionAutoDenial, PermissionRequest, PlanRecord, PlanStep } from './permissions'
@@ -17,7 +17,7 @@ export interface HistoryPage {
   items: HistoryItem[]
   truncatedBytes?: number
   droppedItems?: number
-  missing?: true
+  missing?: true | 'gone'
 }
 
 export type HistoryItem =
@@ -28,6 +28,7 @@ export type HistoryItem =
       images?: string[]
       attachedFiles?: string[]
       pastedSizes?: Record<string, number>
+      pastedPaths?: Record<string, string>
       terminalOutput?: TerminalOutputPart[]
       pageNotes?: SentPageNote[]
       at?: number
@@ -41,6 +42,7 @@ export type HistoryItem =
       nest?: UserNest
       board?: BoardReviewNote
       answer?: QuestionAnswer
+      commandsUnasked?: PermissionMode
     }
   | { kind: 'nest-record'; id?: string; record: StoredNestRecord }
   | { kind: 'wake'; id?: string; tasks: WakeTask[]; at?: number; work?: ReplayedWork }
@@ -157,7 +159,6 @@ export interface TaskPatch {
   totalPausedMs?: number
   error?: string
   isBackgrounded?: boolean
-  movedBySteer?: true
 }
 
 export type TaskEvent =

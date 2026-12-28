@@ -5,11 +5,8 @@ import { isTaskLive } from './task-status'
 
 export const isLiveBackgroundCommand = (task: SessionTask): boolean => task.taskType === 'local_bash' && isTaskLive(task)
 
-export function stopEndsBackground(s: Pick<State, 'sessions' | 'tasks'>, sessionId: string): 'commands' | number | undefined {
+export function stopEndsBackground(s: Pick<State, 'sessions' | 'tasks'>, sessionId: string): boolean {
   const session = s.sessions.find((x) => x.id === sessionId)
-  const ends = session && capsOf(sessionEngine(session)).stopEnds
-  if (!ends) return undefined
-  const live = Object.values(s.tasks[sessionId] ?? {}).filter(isLiveBackgroundCommand)
-  if (ends === 'commands') return live.length ? ends : undefined
-  return live.filter((t) => t.movedBySteer).length || undefined
+  if (!session || !capsOf(sessionEngine(session)).stopEnds) return false
+  return Object.values(s.tasks[sessionId] ?? {}).some(isLiveBackgroundCommand)
 }

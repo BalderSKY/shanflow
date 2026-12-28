@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { InAppPlacement } from '@shared/protocol'
 import { useStore } from '../store'
+import { browseHere } from '../store/slices/browser'
 import type { FilesFile } from '../store/types'
 import { FilesMaster } from '../components/dock/FilesMaster'
 import { GlanceReader } from './GlanceReader'
@@ -15,6 +16,7 @@ const fileKey = (file: FilesFile): string => (file.compare ? `${file.path}\0${fi
 export function FilesFileReader({ placement, file }: { placement: InAppPlacement; file: FilesFile }): React.JSX.Element {
   const hideFiles = useStore((s) => s.hideFiles)
   const openFilesWindow = useStore((s) => s.openFilesWindow)
+  const browse = useStore(browseHere)
   const onPlacement = useFilesPlacement()
   const t = useT()
   const lt = useFilesSlide(fileKey(file))
@@ -26,7 +28,9 @@ export function FilesFileReader({ placement, file }: { placement: InAppPlacement
     <GlanceReader
       path={file.path}
       line={file.line}
+      opened={file}
       onOpenWindow={openFilesWindow}
+      onBrowse={browse}
       placement={placement}
       onPlacement={onPlacement}
       {...narrow}

@@ -3,6 +3,7 @@ import type { ModelId } from '@shared/protocol'
 import { logger } from '../platform/logger'
 import { errorCode } from './errors'
 import { closeEphemeral, userMcpOff } from './cross-agent'
+import { helperTrust } from './project-trust'
 import type { CodexModelCatalog } from './models'
 import { clampEffort, threadConfig } from './options'
 import { failClosedReply } from './server-requests'
@@ -55,7 +56,7 @@ export class CodexSessionTitles {
         sandbox: 'read-only',
         baseInstructions: INSTRUCTIONS,
         ...(model ? { model } : {}),
-        config: { ...threadConfig(ask.cwd, []), ...(await userMcpOff(rpc, ask.cwd)) }
+        config: { ...threadConfig(ask.cwd, [], await helperTrust(rpc, ask.cwd)), ...(await userMcpOff(rpc, ask.cwd)) }
       })
       threadId = thread.id
       detach = this.deps.router.attach(thread.id, reply)

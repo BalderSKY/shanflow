@@ -2,6 +2,7 @@
 import { spawn, type ChildProcessByStdio } from 'child_process'
 import type { Readable, Writable } from 'stream'
 import { setTimeout as sleep } from 'timers/promises'
+import { programPath } from './program-path'
 
 export interface ProcessGroupOptions {
   cwd?: string | undefined
@@ -49,7 +50,7 @@ export function spawnProcessGroup(command: string, args: string[], options: Proc
 }
 
 export function endWindowsTree(pid: number): void {
-  spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).on('error', () => undefined)
+  spawn(programPath('taskkill'), ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).on('error', () => undefined)
 }
 
 const END_GRACE_MS = 5_000

@@ -112,13 +112,18 @@ export function boardItemsByStage(board: Board): Record<string, BoardItem[]> {
 
 export function boardItemReviewer(board: Board, item: BoardItem): BoardActor {
   const reviewer = boardStageById(board, item.stageId)?.reviewer ?? { kind: 'user' }
-  const finishedBy = boardStageRecord(item, item.stageId).finishedBy
-  return finishedBy && sameBoardActor(reviewer, finishedBy) ? { kind: 'user' } : reviewer
+  const { finishedBy, asked } = boardStageRecord(item, item.stageId)
+  return asked || (finishedBy && sameBoardActor(reviewer, finishedBy)) ? { kind: 'user' } : reviewer
 }
 
 export function boardItemWaitsForUser(board: Board, item: BoardItem): boolean {
   return !item.closed && boardShownStatus(item) === 'in_review' && boardItemReviewer(board, item).kind === 'user'
 }
+
+export type BoardItemState = BoardShownStatus | 'waiting'
+
+export const boardItemState = (board: Board, item: BoardItem): BoardItemState =>
+  boardItemWaitsForUser(board, item) ? 'waiting' : boardShownStatus(item)
 
 export const boardItemsWaitingForUser = (board: Board): BoardItem[] =>
   board.items.filter((item) => boardItemWaitsForUser(board, item))

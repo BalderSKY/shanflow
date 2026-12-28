@@ -31,7 +31,9 @@ export const TEST_IDS = {
   boardSettings: 'board-settings',
   boardPicker: 'board-picker',
   boardPanel: 'board-panel',
-  boardMoreRow: 'board-more-row'
+  boardMoreRow: 'board-more-row',
+  sessionMapPanel: 'session-map-panel',
+  sessionMapMoreRow: 'session-map-more-row'
 } as const
 
 export type TestId = (typeof TEST_IDS)[keyof typeof TEST_IDS]

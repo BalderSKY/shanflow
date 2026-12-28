@@ -19,7 +19,8 @@ function mergeThinking(prev: ThinkingLine, cur: ThinkingItem): ThinkingLine {
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(tokens !== undefined ? { tokens } : {}),
     ...(prev.parentId !== undefined ? { parentId: prev.parentId } : {}),
-    ...(prev.streaming || cur.streaming ? { streaming: true } : {})
+    ...(prev.streaming || cur.streaming ? { streaming: true } : {}),
+    ...(cur.endedAt !== undefined ? { endedAt: cur.endedAt } : {})
   }
 }
 
@@ -105,11 +106,7 @@ export function toUnits(items: ThreadItem[], end?: StretchEnd, tucked?: Tucked):
   }
   const placeRun = (last: boolean): void => {
     const actions = run.filter(isAction)
-    if (wake && actions.length) {
-      if (last && end === 'live') return pushWoken(units, run, wake, tucked)
-      units.push({ kind: 'group', items: run, wake })
-      return
-    }
+    if (wake && actions.length && last && end === 'live') return pushWoken(units, run, wake, tucked)
     if (wake) units.push({ kind: 'wake', item: wake })
     if (actions.length <= 1) for (const m of run) units.push({ kind: 'item', item: m })
     else if (!end) pushRunUnits(units, run)

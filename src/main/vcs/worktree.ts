@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { randomUUID } from 'crypto'
 import { existsSync, readFileSync, realpathSync } from 'fs'
-import { copyFile, mkdir, readdir, rm } from 'fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm } from 'fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import type { WorktreeFacts } from '@shared/protocol'
+import { sameEntry } from '../platform/checkout-roots'
 import { logger } from '../platform/logger'
 import { writerPath } from '../allowed-root'
 import { appendExcludeLine } from './git-exclude'
@@ -15,6 +16,7 @@ export { listWorktrees, lockWorktree, unlockWorktree } from './worktree-list'
 
 const wlog = logger('worktree')
 const SEED_COPIES = 8
+const SUBMODULE_MODE = '160000 '
 
 export async function agentRepo(cwd: string, destination?: string): Promise<{ head: string; roots: string[] } | undefined> {
   if (destination && !writerPath(cwd, destination)) throw new Error('The worktree would be outside this folder.')
@@ -56,23 +58,31 @@ async function excludeFromCheckout(projectPath: string, dir: string): Promise<vo
   appendExcludeLine(join(resolve(projectPath, common), 'info', 'exclude'), `/${rel.split(sep).join('/')}/`)
 }
 
-async function removeFolder(projectPath: string, wtPath: string): Promise<void> {
-  try {
-    await git(projectPath, ['worktree', 'remove', '--force', '--force', wtPath])
-  } catch (e) {
-    wlog.warn(`git kept ${wtPath}, deleting the folder: ${gitSentence(e)}`)
-    await rm(wtPath, { recursive: true, force: true })
-    await git(projectPath, ['worktree', 'prune'])
-  }
+async function recordOf(projectPath: string, wtPath: string): Promise<string | undefined> {
+  const pathIn = async (file: string): Promise<string> => (await readFile(file, 'utf8').catch(() => '')).replace(/^gitdir: /, '').trim()
+  const record = resolve(wtPath, await pathIn(join(wtPath, '.git')))
+  const common = (await git(projectPath, ['rev-parse', '--git-common-dir'])).trim()
+  const ours = sameEntry(dirname(record), resolve(projectPath, common, 'worktrees'))
+  return ours && sameEntry(dirname(resolve(record, await pathIn(join(record, 'gitdir')))), wtPath) ? record : undefined
+}
+
+async function removeFolder(wtPath: string, record: string): Promise<void> {
+  for (const name of await readdir(wtPath)) if (name !== '.git') await rm(join(wtPath, name), { recursive: true, force: true })
+  await rm(wtPath, { recursive: true, force: true })
+  await rm(record, { recursive: true, force: true })
 }
 
 export async function removeWorktree(
   projectPath: string,
   wtPath: string,
-  opts: { force: boolean; deleteBranch?: string | undefined; forceDeleteBranch?: boolean }
+  opts: { force: boolean; deleteBranch?: string | undefined; forceDeleteBranch?: boolean; missing?: boolean | undefined }
 ): Promise<void> {
+  const record = await recordOf(projectPath, wtPath)
+  if (record && opts.missing) throw new Error(`The folder of ${basename(wtPath)} is back.`)
+  if (!opts.force && !record) throw new Error(`The folder of ${basename(wtPath)} is not that worktree.`)
+  if (!record) return wlog.warn(`${wtPath} is not that worktree: its folder, branch and git record stay`)
   await releaseAppLock(projectPath, wtPath).catch((e) => wlog.warn(`lock not released for ${wtPath}: ${gitSentence(e)}`))
-  if (opts.force) await removeFolder(projectPath, wtPath)
+  if (opts.force) await removeFolder(wtPath, record)
   else await git(projectPath, ['-c', 'status.showUntrackedFiles=all', 'worktree', 'remove', wtPath])
   if (opts.deleteBranch) {
     try {
@@ -83,13 +93,25 @@ export async function removeWorktree(
   }
 }
 
+async function uncommitted(dir: string): Promise<string[]> {
+  const lines = (await git(dir, ['status', '--porcelain', '--untracked-files=all'])).split('\n').filter(Boolean)
+  const tracked = (await git(dir, ['ls-files', '--stage', '-z'])).split('\0')
+  for (const entry of tracked.filter((line) => line.startsWith(SUBMODULE_MODE))) {
+    const path = entry.slice(entry.indexOf('\t') + 1)
+    const sub = join(dir, path)
+    const above = await git(sub, ['rev-parse', '--show-prefix']).catch(() => 'missing')
+    if (above.trim() || lines.some((line) => line.slice(3) === path)) continue
+    if ((await uncommitted(sub)).length) lines.push(` M ${path}`)
+  }
+  return lines
+}
+
 export async function worktreeFacts(
   wtPath: string,
   branch: string,
   base: string
 ): Promise<WorktreeFacts> {
-  const status = await git(wtPath, ['status', '--porcelain', '--untracked-files=all'])
-  const lines = status.split('\n').filter(Boolean)
+  const lines = await uncommitted(wtPath)
   const untrackedFiles = lines.filter((l) => l.startsWith('??')).length
   const uncommittedFiles = lines.length - untrackedFiles
 

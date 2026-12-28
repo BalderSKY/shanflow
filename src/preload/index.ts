@@ -10,8 +10,10 @@ import {
 } from '@shared/protocol'
 import { allBrowserCommands } from './browser'
 import { boardCommands } from './board'
+import { sessionMapCommands } from './session-map'
 import { changesBridge } from './changes'
 import { claudeRuleCommands } from './claude-rules'
+import { conversationLimitCommands } from './conversation-limits'
 import { command, listen } from './command'
 import { composerCommands } from './composer'
 import { dictationCommands } from './dictation'
@@ -50,6 +52,7 @@ const api: { [K in CommandName]: BridgeFn<K> } & PreloadNonCommand = {
 
   ...projectCommands,
   ...claudeRuleCommands,
+  ...conversationLimitCommands,
   ...sessionCommands,
   ...usageCommands,
   ...organizationCommands,
@@ -72,6 +75,7 @@ const api: { [K in CommandName]: BridgeFn<K> } & PreloadNonCommand = {
   ...allBrowserCommands,
   ...toolWindowBridge,
   ...boardCommands,
+  ...sessionMapCommands,
   ...requestCommands,
 
   onEvent: listen<AgentEvent>(CHANNELS.event),

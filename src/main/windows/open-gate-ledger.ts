@@ -8,19 +8,33 @@ interface OpenCard {
 
 export class OpenGateLedger {
   private readonly cards = new Map<string, OpenCard>()
+  private readonly unsaved = new Map<string, AgentEvent>()
   private readonly queues = new Map<string, AgentEvent>()
 
   public observe(e: AgentEvent): void {
     const opened = openedCardId(e)
     if (opened !== undefined) return void this.cards.set(opened, { sessionId: (e as { sessionId: string }).sessionId, events: [e] })
     if (e.type === 'gate.deadline' || e.type === 'start.decided') this.cards.get(e.requestId)?.events.push(e)
-    if (e.type === 'gate.cancelled' || e.type === 'gate.answered' || e.type === 'schedule.decided') this.cards.delete(e.requestId)
-    if (e.type === 'status' && !e.status.startsWith('awaiting')) this.settleAll(e.sessionId)
+    if (CLOSES_CARD.has(e.type)) this.cards.delete((e as { requestId: string }).requestId)
+    if (e.type === 'status') this.keepStatus(e)
     if (e.type === 'queue.state') this.keepQueue(e)
   }
 
   public snapshot(): AgentEvent[] {
-    return [...[...this.cards.values()].flatMap((c) => c.events), ...this.queues.values()]
+    return [...[...this.cards.values()].flatMap((c) => c.events), ...this.unsaved.values(), ...this.queues.values()]
+  }
+
+  public forget(sessionId: string): void {
+    this.unsaved.delete(sessionId)
+    this.queues.delete(sessionId)
+    this.settleAll(sessionId)
+  }
+
+  private keepStatus(e: Extract<AgentEvent, { type: 'status' }>): void {
+    const waits = e.status.startsWith('awaiting')
+    if (waits || e.status === 'error') this.unsaved.set(e.sessionId, e)
+    else this.unsaved.delete(e.sessionId)
+    if (!waits) this.settleAll(e.sessionId)
   }
 
   private keepQueue(e: Extract<AgentEvent, { type: 'queue.state' }>): void {
@@ -32,6 +46,8 @@ export class OpenGateLedger {
     for (const [id, card] of this.cards) if (card.sessionId === sessionId) this.cards.delete(id)
   }
 }
+
+const CLOSES_CARD: ReadonlySet<AgentEvent['type']> = new Set(['gate.cancelled', 'gate.answered', 'schedule.decided', 'extension.closed'])
 
 function openedCardId(e: AgentEvent): string | undefined {
   switch (e.type) {
@@ -45,6 +61,7 @@ function openedCardId(e: AgentEvent): string | undefined {
     case 'message.disambiguate':
     case 'start.proposed':
     case 'schedule.proposed':
+    case 'extension.asked':
       return e.requestId
     default:
       return undefined

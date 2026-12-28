@@ -121,7 +121,8 @@ export function PlacementShell(props: PlacementShellProps): React.JSX.Element {
   if (placement === 'popover')
     return (
       <>
-        <div className="ladder-scrim" onClick={onClose} />
+        {}
+        <div className="ladder-scrim" onClick={(e) => e.detail < 2 && onClose()} />
         <aside
           ref={rootRef}
           className={`ladder-popover${cls}`}

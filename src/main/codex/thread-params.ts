@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { OWN_ORIGINATORS } from './env'
-import { classifyRpcError, ThreadBusyElsewhereError } from './errors'
+import { NEW_CONVERSATION_NOTE } from '../prompts/new-conversation'
+import { classifyRpcError, ConversationUnknownError, ThreadBusyElsewhereError } from './errors'
 import type { CodexTurnTuple } from './options'
 import type { JsonValue } from './server/protocol/serde_json/JsonValue'
 import type { ThreadStartParams } from './server/protocol/v2/ThreadStartParams'
@@ -15,6 +16,8 @@ export interface OpenThreadRequest {
   config: Record<string, JsonValue>
   developerInstructions: string
   sessionStartSource?: 'clear' | undefined
+  startsOver: boolean
+  hadMessages: boolean
 }
 
 export interface OpenedThread {
@@ -22,6 +25,7 @@ export interface OpenedThread {
   resolvedModel: string
   fresh: boolean
   adopted: boolean
+  forgot?: true
 }
 
 const CLOSING_RETRIES = 3
@@ -34,9 +38,16 @@ export async function openThread(rpc: RpcConnection, req: OpenThreadRequest): Pr
   } catch (err) {
     const kind = classifyRpcError(err)
     if (kind === 'busy-elsewhere') throw new ThreadBusyElsewhereError()
-    if (kind === 'no-rollout') return startThread(rpc, req)
+    if (kind === 'no-rollout') return startOver(rpc, req, req.resumeThreadId)
     throw err
   }
+}
+
+async function startOver(rpc: RpcConnection, req: OpenThreadRequest, lost: string): Promise<OpenedThread> {
+  if (!req.startsOver) throw new ConversationUnknownError(lost)
+  if (!req.hadMessages) return startThread(rpc, req)
+  const developerInstructions = `${req.developerInstructions}\n\n${NEW_CONVERSATION_NOTE}`
+  return { ...(await startThread(rpc, { ...req, developerInstructions })), forgot: true }
 }
 
 async function startThread(rpc: RpcConnection, req: OpenThreadRequest): Promise<OpenedThread> {
@@ -64,7 +75,7 @@ function threadParams(req: OpenThreadRequest): ThreadStartParams {
     cwd: req.cwd,
     approvalPolicy: req.tuple.approvalPolicy,
     approvalsReviewer: req.tuple.approvalsReviewer,
-    sandbox: req.tuple.sandbox,
+    ...('default_permissions' in req.config ? {} : { sandbox: req.tuple.sandbox }),
     config: req.config,
     developerInstructions: req.developerInstructions
   }

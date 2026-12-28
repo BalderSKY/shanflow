@@ -1,12 +1,15 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { Board, BoardActor, BoardApplyResult, BoardCommand, BoardEvent, BoardHistoryLine } from '@shared/protocol'
+import type {
+  Board, BoardActor, BoardAnswerImage, BoardApplyResult, BoardCommand, BoardEvent, BoardHistoryLine, BoardImage, BoardImageFile
+} from '@shared/protocol'
+import { boardItemByNumber } from '@shared/board/board-read'
 import { applyBoardCommand, type BoardReviewEnded } from '@shared/board/board-rules'
 import type { BoardStore } from '../ports/board-store'
 
 export interface BoardServiceDeps {
   readonly store: BoardStore
   emit(event: BoardEvent): void
-  readonly onReviewEnded?: ((projectId: string, ended: BoardReviewEnded) => string | undefined) | undefined
+  readonly onReviewEnded?: ((projectId: string, ended: BoardReviewEnded, images: BoardImageFile[]) => string | undefined) | undefined
   readonly now?: (() => number) | undefined
   readonly newId?: (() => string) | undefined
 }
@@ -37,15 +40,34 @@ export class BoardService {
     return this.deps.store.readHistory(projectId, itemId, limit)
   }
 
-  public apply(actor: BoardActor, projectId: string, command: BoardCommand): BoardApplyResult {
-    const ruling = applyBoardCommand(this.get(projectId), actor, command, { at: this.now(), newId: this.newId() })
-    if ('refused' in ruling) return { ok: false, refusal: ruling.refused }
+  public images(projectId: string, itemNumber: number): BoardImageFile[] {
+    const item = boardItemByNumber(this.get(projectId), itemNumber)
+    const records = item ? Object.values(item.stages) : []
+    const answers = records.flatMap(({ sentBack, replies = [] }) => [...sentBack, ...replies])
+    return item ? this.imageFiles(projectId, item.id, answers.flatMap(({ images = [] }) => images)) : []
+  }
+
+  public apply(actor: BoardActor, projectId: string, command: BoardCommand, added: readonly BoardAnswerImage[] = []): BoardApplyResult {
+    const board = this.get(projectId)
+    const answers = command.op === 'reply' || command.op === 'send_back' ? boardItemByNumber(board, command.itemNumber) : undefined
+    const images = answers && this.deps.store.saveImages(projectId, answers.id, added)
+    const ruling = applyBoardCommand(board, actor, command, { at: this.now(), newId: this.newId(), images })
+    if ('refused' in ruling) {
+      if (answers) this.deps.store.deleteImages(projectId, answers.id, images)
+      return { ok: false, refusal: ruling.refused }
+    }
     this.deps.store.save(projectId, ruling.board)
     this.boards.set(projectId, ruling.board)
-    const told = ruling.reviewEnded && this.deps.onReviewEnded?.(projectId, ruling.reviewEnded)
+    if (ruling.change.kind === 'removed') this.deps.store.deleteImages(projectId, ruling.change.itemId)
+    const files = answers ? this.imageFiles(projectId, answers.id, images) : []
+    const told = ruling.reviewEnded && this.deps.onReviewEnded?.(projectId, ruling.reviewEnded, files)
     const lines = told ? ruling.lines.map((line) => ({ ...line, action: `${line.action} · told ${told}` })) : ruling.lines
     if (lines.length > 0) this.deps.store.appendHistory(projectId, lines)
     this.deps.emit({ type: 'board.changed', projectId, change: ruling.change })
     return ruling.itemNumber === undefined ? { ok: true } : { ok: true, itemNumber: ruling.itemNumber }
+  }
+
+  private imageFiles(projectId: string, itemId: string, images: readonly BoardImage[] = []): BoardImageFile[] {
+    return images.map(({ name, file }) => ({ file, name, path: this.deps.store.imagePath(projectId, itemId, file) }))
   }
 }

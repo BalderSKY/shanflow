@@ -6,6 +6,7 @@ import { shell } from 'electron'
 import { underAllowedRoot } from '../../allowed-root'
 import { logger } from '../../platform/logger'
 import { KeepAwake } from '../../platform/keep-awake'
+import { programPath } from '../../platform/program-path'
 import { runsWhenOpened } from '../../platform/runs-when-opened'
 import type { HandlerContext, HandlersFor } from '../handler-context'
 
@@ -25,12 +26,13 @@ interface TerminalExecSpec {
 export function terminalExecSpec(platform: NodeJS.Platform, path: string): TerminalExecSpec {
   if (platform === 'darwin') return { cmd: 'open', args: ['-a', 'Terminal', path] }
   if (platform === 'win32') {
-    return { cmd: 'cmd', args: ['/c', 'start', '', 'cmd', '/K'], options: { cwd: path } }
+    const cmd = programPath('cmd', process.env, platform)
+    return { cmd, args: ['/c', 'start', '', cmd, '/K'], options: { cwd: path } }
   }
   return { cmd: 'x-terminal-emulator', args: [`--working-directory=${path}`] }
 }
 
-function launchRoots(ctx: HandlerContext): string[] {
+export function launchRoots(ctx: HandlerContext): string[] {
   return ctx.projectStore.listProjects().flatMap((p) => [p.path, ...ctx.manager.worktrees.listForProject(p.id).map((w) => w.path)])
 }
 

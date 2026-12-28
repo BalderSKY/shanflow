@@ -1,17 +1,53 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { homedir } from 'node:os'
 import type { DangerKind } from '@shared/protocol'
+import { replaceWords, unquote } from './shell-words'
+import { withoutStoredMessages } from './stored-message'
 
-const START = String.raw`(?:^|[;&|({\n\`]|\$\(|(?<![\w.-])(?:sh|bash|zsh)\s+-l?c\s+["']?)\s*`
+const TYPED = String.raw`write_stdin --session-id \d+ `
+const SHELL_OPT = String.raw`\s+(?:[-+](?=[a-zA-Z]*[oO])[a-zA-Z]+\s+\w+(?=\s)|--(?:rcfile|init-file)\s+\S+(?=\s)|[-+][\w-]*(?=\s))`
+const RUNS = String.raw`(?:sh|bash|zsh)(?=(?:${SHELL_OPT}){0,20}?\s+-[a-zA-Z]*c)(?:${SHELL_OPT}){1,20}\s+`
+const START = String.raw`(?:^|[;&|({\x00-\x08\n-\x1f\`]|\$\(|(?:(?<![\w.-])${RUNS}|^${TYPED})["']?)\s*`
 const OPTS = String.raw`(?:\s+-\S+(?:\s+[^-\s;&|]\S*)?)*`
-const LEAD = String.raw`(?:\w+=\S*\s+|(?:sudo|doas|env|nohup|time|nice|exec|command|xargs|if|then|else|elif|do|while|until|!)${OPTS}\s+|(?:timeout|ssh)${OPTS}\s+\S+\s+["']?|eval\s+["']?)*`
+const POWERSHELL = String.raw`(?:[pP]ower[sS]hell|pwsh)(?:\.exe)?`
+const PREFIX = 'sudo|doas|env|nohup|time|nice|exec|command|xargs|if|then|else|elif|do|while|until|!'
+const LEAD_WORD = String.raw`(?:${PREFIX}|timeout|ssh|eval|\S*?${POWERSHELL}["']?)\s`
+const SAVED_IN = String.raw`\$\w[\w:]*\s*\+?=`
+const optsBut = (notValue: string): string => String.raw`(?:\s+-\S+(?:\s+(?!${notValue})[^-\s;&|]\S*)?)*`
+const LEAD_OPTS = optsBut(String.raw`${LEAD_WORD}|\w+=\S*\s+(?!-)|${SAVED_IN}`)
+const HOST = String.raw`${optsBut(LEAD_WORD)}\s+(?!${LEAD_WORD}|\w+=)[^-\s]\S*`
+const FOLDER = String.raw`(?:["'][^"'\n;&|]{0,300}[\\/]|[^\s"';&|]{0,300}[\\/])?`
+const WINDOWS_SHELL = String.raw`${FOLDER}(?:${POWERSHELL}["']?${LEAD_OPTS}|cmd(?:\.exe)?["']?(?:\s+/\w\S*){1,9})\s+["']?`
+const LEAD = String.raw`(?:${WINDOWS_SHELL}|\w+=\S*\s+|${SAVED_IN}\s*|(?:${PREFIX})${LEAD_OPTS}\s+|(?:timeout|ssh)${HOST}\s+["']?|eval\s+["']?)*`
 const END = String.raw`(?=\s|$|[;&|)\`"'])`
 const REST = String.raw`[^;&|\n]*`
 const GIT = String.raw`(?:\s+(?:-[Cc]\s+\S+|--\S+))*\s+`
 const PIPE = String.raw`[^;&\n]*?(?<!\|)\|(?!\|)\s*`
 
-const at = (words: string, after = ''): RegExp => new RegExp(`${START}${LEAD}\\\\?(?:\\S*/)?(?:${words})${END}${after}`)
+const at = (words: string, after = ''): RegExp => new RegExp(`${START}${LEAD}\\\\?(?:[^\\s;&|({\`]*/)?(?:${words})(?:\\.exe)?${END}${after}`)
 
-const FETCH = at('curl|wget')
+interface Rule {
+  pattern: RegExp
+  needsOneOf: string[]
+}
+
+const LEADING_LITERAL = /^(?:[\w-](?![?*{]))*/
+const leadingLiterals = (alternatives: string): string[] => alternatives.split('|').map((one) => LEADING_LITERAL.exec(one)![0].toLowerCase())
+
+const program = (words: string, after = '', needsOneOf = words): Rule => ({ pattern: at(words, after), needsOneOf: leadingLiterals(needsOneOf) })
+const powershell = (written: string, needsOneOf: string): Rule => ({
+  pattern: new RegExp(`${START}${LEAD}${written}`, 'i'),
+  needsOneOf: leadingLiterals(needsOneOf)
+})
+const windows = (words: string, after = ''): Rule => powershell(`${FOLDER}(?:${words})(?:\\.exe)?${END}${after}`, words)
+
+const FETCH = program('curl|wget')
+const WINDOWS_DELETE = windows(`remove-item${process.platform === 'win32' ? '|ri|rd|del|erase' : ''}`)
+const DOWNLOADS = String.raw`\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|downloadstring)\b`
+const TEXT_RUNNERS = 'iex|invoke-expression'
+const RUNNERS = `${TEXT_RUNNERS}|powershell|pwsh`
+const RUNS_TEXT = String.raw`(?:${TEXT_RUNNERS})(?=[\s("']|$)`
+const TO_RUNNER = String.raw`(?<!\|)\|\s*(?:(?:(?:%|foreach(?:-object)?)\s*\{\s*)?${RUNS_TEXT}|&?\s*${FOLDER}${POWERSHELL}${END})`
 
 const DISCARDS = String.raw`(?:reset\b${REST}\s--hard\b|clean\b${REST}\s(?:-[a-zA-Z]*f|--force\b)|checkout\b(?:${REST}\s--(?=\s|$)|\s+\.(?=\s|$))|restore\b(?!${REST}\s(?:--staged|-S)\b)|restore\b${REST}\s(?:--worktree|-W)\b)`
 const FORCE_PUSH = String.raw`push\b${REST}\s(?:--force(?:-with-lease|-if-includes)?\b|--mirror\b|--delete\b|-[a-zA-Z]*[fd]|\+\S|:\S)`
@@ -21,30 +57,47 @@ const BODY = String.raw`(?:-d|--data\S*|-F|--form|-T|--upload-file|--post-data|-
 const HOME = String.raw`(?:~|\$\{?HOME\}?|(?:/\w|\w:)?/(?:Users|home)/[^/\s]+|/root)["']?`
 const NOT_PRIVATE = String.raw`known_hosts|authorized_keys|allowed_signers|config\b|[^\s"']*\.pub${END}`
 const NOT_READ = String.raw`(?<!(?:(?<![\w.])(?:ssh|scp)(?=\s)[^;&|\n]*\s-i|>)\s{0,3}["']?)`
+const KEY_FOLDERS = 'ssh|aws'
 const SECRET = String.raw`(?<=[\s"'<])(?=${HOME}/\.)${NOT_READ}${HOME}/(?:\.ssh(?:/(?!${NOT_PRIVATE})|${END})|\.aws(?:/(?:credentials|\*)|/?${END}))`
 const PATTERN_ARG = String.raw`(?:[ \t]+-\S+(?:[ \t]+[^-\s;&|]\S*)?)*[ \t]+(?:'[^']*'|"[^"]*"|[^-\s"']\S*)`
 const COPIED_TO = String.raw`[^\s;&|)]*[ \t]+(?!\d?>|#)[^\s;&|]`
 const EXTRACTS = String.raw`\s+-?\w*x|${REST}\s(?:-\w*x|--extract\b)`
 
-const SHELL_RULES: ReadonlyArray<readonly [RegExp, DangerKind]> = [
-  [at(String.raw`dd|mkfs(?:\.\w+)?`), 'overwrites-disk'],
-  [at('curl|wget', `${PIPE}${LEAD}(?:\\S*/)?(?:sh|bash|zsh)${END}`), 'runs-downloaded-code'],
-  [at('rm|rmdir'), 'deletes-files'],
-  [at('find', String.raw`${REST}\s(?:-delete\b|-exec(?:dir)?\s+(?:\S*/)?rm\b)`), 'deletes-files'],
-  [at('git', String.raw`${GIT}rm\b`), 'deletes-files'],
-  [at('git', `${GIT}${DISCARDS}`), 'discards-work'],
-  [at('git', `${GIT}${FORCE_PUSH}`), 'rewrites-history'],
-  [at('npm', String.raw`\s+publish\b`), 'publishes-package'],
-  [at('curl|wget', String.raw`${REST}\s${METHOD}`), 'changes-server-data'],
-  [at('curl|wget', String.raw`${REST}\s${BODY}`), 'changes-server-data'],
-  [at('kill'), 'stops-processes'],
-  [at('chmod', String.raw`${REST}\s(?:-[a-zA-Z]*R[a-zA-Z]*|--recursive)\b`), 'changes-permissions'],
-  [at('sudo|doas'), 'runs-as-root'],
-  [at('security', String.raw`${OPTS}\s+(?:find-(?:generic|internet)-password|dump-keychain)\b`), 'reads-secrets'],
-  [at('cat|bat|less|more|head|tail|strings|base64|xxd|pbcopy|nc|zip', `${REST}${SECRET}`), 'reads-secrets'],
-  [at('tar', `(?!${EXTRACTS})${REST}${SECRET}`), 'reads-secrets'],
-  [at('grep|rg|sed|awk', `${PATTERN_ARG}${REST}${SECRET}`), 'reads-secrets'],
-  [at('cp|scp|rsync', `${REST}${SECRET}${COPIED_TO}`), 'reads-secrets'],
+const SECRET_PATH = new RegExp(SECRET)
+
+export function isSecretPath(path: string, home = homedir()): boolean {
+  const [at, root] = [path, home].map((p) => p.replaceAll('\\', '/')) as [string, string]
+  return SECRET_PATH.test(`"${at.startsWith(`${root}/`) ? `~${at.slice(root.length)}` : at}"`)
+}
+
+export const SHELL_RULES: ReadonlyArray<readonly [Rule, DangerKind]> = [
+  [program(String.raw`dd|mkfs(?:\.\w+)?`), 'overwrites-disk'],
+  [program('curl|wget', `${PIPE}${LEAD}(?:\\S*/)?(?:sh|bash|zsh)${END}`), 'runs-downloaded-code'],
+  [powershell(String.raw`(?:${FOLDER}${DOWNLOADS}|new-object\s|\[(?:system\.)?net\.webclient\])[^;&\n]{1,500}?${TO_RUNNER}`, RUNNERS), 'runs-downloaded-code'],
+  [powershell(String.raw`(?:${RUNS_TEXT}|\[scriptblock\]::create\s*\()[^\n]{1,300}?${DOWNLOADS}`, `${TEXT_RUNNERS}|scriptblock`), 'runs-downloaded-code'],
+  [powershell(String.raw`(\$\w+)\s*=[^;\n]{0,300}?${DOWNLOADS}[^]{1,500}?(?:${RUNS_TEXT}[\s("']*\1\b|\1\b[^;&|\n]{0,60}${TO_RUNNER})`, RUNNERS), 'runs-downloaded-code'],
+  [windows('format-volume|clear-disk|initialize-disk|remove-partition'), 'overwrites-disk'],
+  [windows('diskpart', String.raw`[^;&|\n]{0,300}?\s/s\b`), 'overwrites-disk'],
+  [windows(String.raw`format(?:\.com)?`, String.raw`[^;&|\n]{0,300}?\s["']?[a-z]:(?:/[a-z]\b|${END})`), 'overwrites-disk'],
+  [program('rm|rmdir'), 'deletes-files'],
+  [WINDOWS_DELETE, 'deletes-files'],
+  [powershell(String.raw`\[(?:system\.)?io\.(?:file|directory)\]::delete\s*\(`, 'delete'), 'deletes-files'],
+  [program('find', String.raw`${REST}\s(?:-delete\b|-exec(?:dir)?\s+(?:\S*/)?rm\b)`), 'deletes-files'],
+  [program('git', String.raw`${GIT}rm\b`), 'deletes-files'],
+  [program('git', `${GIT}${DISCARDS}`, 'reset|clean|checkout|restore'), 'discards-work'],
+  [program('git', `${GIT}${FORCE_PUSH}`, 'push'), 'rewrites-history'],
+  [program('npm', String.raw`\s+publish\b`), 'publishes-package'],
+  [program('curl|wget', String.raw`${REST}\s${METHOD}`), 'changes-server-data'],
+  [program('curl|wget', String.raw`${REST}\s${BODY}`), 'changes-server-data'],
+  [program('kill'), 'stops-processes'],
+  [windows('stop-process|spps|taskkill'), 'stops-processes'],
+  [program('chmod', String.raw`${REST}\s(?:-[a-zA-Z]*R[a-zA-Z]*|--recursive)\b`), 'changes-permissions'],
+  [program('sudo|doas'), 'runs-as-root'],
+  [program('security', String.raw`${OPTS}\s+(?:find-(?:generic|internet)-password|dump-keychain)\b`), 'reads-secrets'],
+  [program('cat|bat|less|more|head|tail|strings|base64|xxd|pbcopy|nc|zip', `${REST}${SECRET}`, KEY_FOLDERS), 'reads-secrets'],
+  [program('tar', `(?!${EXTRACTS})${REST}${SECRET}`, KEY_FOLDERS), 'reads-secrets'],
+  [program('grep|rg|sed|awk', `${PATTERN_ARG}${REST}${SECRET}`, KEY_FOLDERS), 'reads-secrets'],
+  [program('cp|scp|rsync', `${REST}${SECRET}${COPIED_TO}`, KEY_FOLDERS), 'reads-secrets'],
   [FETCH, 'egress']
 ]
 
@@ -52,10 +105,51 @@ const flatten = (command: string): string => command.replace(/\\\r?\n/g, ' ')
 
 export const shellCommand = { at, flatten, opts: OPTS, rest: REST, gitOpts: GIT }
 
-export function shellDanger(command: string): DangerKind | undefined {
-  const flat = flatten(command)
-  return SHELL_RULES.find(([rule]) => rule.test(flat))?.[1]
+const PLAIN_WORD = /^[\w./+~:=@%-]+$/
+const PATH_WITH_SPACES = /^\/[\w./+@ -]+$/
+const SHELL_NAME = /(?:^|\/)(?:sh|bash|zsh)$/
+const TAKES_NEXT = /^(?:[-+](?=[a-zA-Z]*[oO])[a-zA-Z]+|--(?:rcfile|init-file))$/
+const ONE_NAME = /^[^\s+-]\S*$/
+
+function asWrittenUnquotedAndHandedOn(command: string): string[] {
+  const handed: string[] = []
+  let [last, inShell, runsNext] = ['', false, false]
+  const plain = replaceWords(command, (word) => {
+    const value = unquote(word)
+    if (inShell && /^[-+]/.test(value)) runsNext ||= /^-[a-zA-Z]*c/.test(value)
+    else if (!(inShell && TAKES_NEXT.test(last) && ONE_NAME.test(value))) {
+      if (runsNext || last === 'eval') handed.push(value)
+      ;[inShell, runsNext] = [SHELL_NAME.test(value), false]
+    }
+    last = value
+    if (PATH_WITH_SPACES.test(value)) return value.replaceAll(' ', '_')
+    return PLAIN_WORD.test(value) ? value : word
+  })
+  return [...new Set([command, plain, ...handed.flatMap(asWrittenUnquotedAndHandedOn)])]
 }
+
+let latest = { command: '', texts: [{ text: '', lower: '' }] }
+
+function textsOf(command: string): typeof latest.texts {
+  if (latest.command !== command) {
+    latest = { command, texts: asWrittenUnquotedAndHandedOn(flatten(command)).map((text) => ({ text, lower: text.toLowerCase() })) }
+  }
+  return latest.texts
+}
+
+const matching = (command: string): (([rule]: readonly [Rule, DangerKind]) => boolean) => {
+  const texts = textsOf(command)
+  return ([{ pattern, needsOneOf }]) =>
+    texts.some(({ text, lower }) => needsOneOf.some((word) => lower.includes(word)) && pattern.test(text))
+}
+
+const dangerIn = (command: string): DangerKind | undefined => SHELL_RULES.find(matching(command))?.[1]
+
+export const shellDanger = (command: string): DangerKind | undefined =>
+  dangerIn(command) && dangerIn(withoutStoredMessages(command))
+
+export const everyShellDanger = (command: string): DangerKind[] =>
+  SHELL_RULES.filter(matching(withoutStoredMessages(command))).map(([, kind]) => kind)
 
 const commandOf = (input: Record<string, unknown>): string => (typeof input.command === 'string' ? input.command : '')
 
@@ -64,6 +158,7 @@ const DESIGN_WRITES: ReadonlySet<unknown> = new Set(['write_files', 'delete_file
 export function toolDanger(toolName: string, input: Record<string, unknown>): DangerKind | undefined {
   switch (toolName) {
     case 'Bash':
+    case 'Monitor':
       return shellDanger(commandOf(input))
     case 'WebFetch':
     case 'WebSearch':
@@ -84,10 +179,10 @@ export const isDestructive = (toolName: string, input: Record<string, unknown>):
 
 const EGRESS_TOOLS = new Set(['WebFetch', 'WebSearch', 'PushNotification', 'RemoteTrigger', 'DesignSync'])
 
-export const isShellEgress = (command: string): boolean => FETCH.test(flatten(command))
+export const isShellEgress = (command: string): boolean => matching(command)([FETCH, 'egress'])
 
 export function isEgress(toolName: string, input: Record<string, unknown>): boolean {
   if (EGRESS_TOOLS.has(toolName)) return true
   if (toolName === 'Artifact') return input.action !== 'list'
-  return toolName === 'Bash' && isShellEgress(commandOf(input))
+  return (toolName === 'Bash' || toolName === 'Monitor') && isShellEgress(commandOf(input))
 }

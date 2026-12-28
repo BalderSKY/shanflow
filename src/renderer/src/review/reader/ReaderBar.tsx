@@ -107,7 +107,7 @@ export function FileActs({ onOpen, files }: { onOpen?: (() => void) | undefined;
 
 export function DiffBar(p: {
   cur: number
-  count: number
+  count: number | null
   canPrev: boolean
   canNext: boolean
   onStep: (d: 1 | -1) => void
@@ -177,7 +177,7 @@ function ViewGroup(p: Parameters<typeof DiffBar>[0]): React.JSX.Element {
       {p.side}
       <span className="grow" />
       <span className="chg-count">
-        {p.count ? t('review.reader.changeCount', { at: Math.min(p.cur, p.count - 1) + 1, count: p.count }) : t('review.reader.noChanges')}
+        {p.count == null ? null : p.count ? t('review.reader.changeCount', { at: Math.min(p.cur, p.count - 1) + 1, count: p.count }) : t('review.reader.noChanges')}
       </span>
       <VmMenu
         multi

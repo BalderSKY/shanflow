@@ -16,7 +16,7 @@ const SHAPE = {
     .describe(
       "The whole task: it starts with none of this conversation. Name the files or area and what to report back, with the file paths and lines you'll need to check it. It cannot ask anyone anything."
     ),
-  writes: z.boolean().optional().describe('Set true to edit in this folder. Read-only by default. Plan and review sessions cannot grant writes.'),
+  writes: z.boolean().optional().describe('Set true to edit in this folder. Read-only by default. In Ask mode the user is asked before it starts. Plan and review sessions cannot grant writes.'),
   worktree: z.boolean().optional().describe('With writes, isolate changes on a new branch at HEAD. Uncommitted changes stay behind.'),
   model: z.string().optional().describe("A model id for that engine, only when the user named one. Leave it out for that engine's default."),
   effort: z.enum(['low', 'medium', 'high', 'extra']).optional().describe('Reasoning effort, only when the user named one.')
@@ -36,10 +36,10 @@ export function crossAgentToolServer(agents: Pick<CrossAgents, 'start'>): AppToo
   return {
     name: MESSAGE_BUS_SERVER,
     tools: CROSS_AGENT_TOOLS,
-    call: async (origin, tool, args) => {
+    call: async (origin, tool, args, signal) => {
       const a = z.object(SHAPE).safeParse(args)
       if (tool !== CROSS_AGENT_TOOL || !a.success) return `Error: invalid arguments for ${tool}.`
-      return agents.start(origin, a.data)
+      return agents.start(origin, a.data, signal)
     }
   }
 }

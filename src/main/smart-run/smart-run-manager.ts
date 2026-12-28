@@ -131,9 +131,9 @@ export class SmartRunManager {
     this.snapshot(projectId)
   }
 
-  public async worktreeRemoved(projectId: string, path: string): Promise<void> {
+  public async worktreeRemoved(projectId: string, path: string, missing = false): Promise<void> {
     const runs = this.store.list(projectId).filter((r) => r.worktree?.path === path)
-    await Promise.all(runs.map((r) => this.delete(r.id)))
+    await Promise.all(runs.map((r) => (missing ? this.stop(r.id) : this.delete(r.id))))
   }
 
   public async run(runId: string, confirmed = false): Promise<void> {

@@ -42,6 +42,7 @@ export interface TranscriptFrame {
   parent_tool_use_id?: unknown
   toolUseResult?: unknown
   _capturedAt?: unknown
+  duration_ms?: unknown
   aiTitle?: unknown
   customTitle?: unknown
   forkedFrom?: { messageUuid?: unknown }
@@ -59,4 +60,5 @@ export interface FrameOrigin {
   name?: unknown
   body?: unknown
   senderTaskId?: unknown
+  handback?: unknown
 }

@@ -24,6 +24,7 @@ import { promptEchoEvents } from './slices/prompt-echo'
 import { accountEvents } from './slices/account'
 import { nearLimitEvents } from './slices/near-limit'
 import { turnNoticeEvents } from './slices/turn-notices'
+import { ignoredSettingsEvents } from './slices/ignored-settings'
 import { engineAuthEvents } from './slices/engine-auth'
 import { engineLimitsEvents } from './slices/engine-limits'
 import { mcpRosterEvents } from './slices/mcp-roster'
@@ -35,6 +36,7 @@ import { browserMenuEvents } from '../components/browser/state/menu'
 import { browserAnnotateEvents } from '../components/browser/state/annotate'
 import { scheduleEvents } from './slices/schedules'
 import { boardEvents } from './slices/board'
+import { sessionMapEvents } from './slices/session-map-surface'
 import { requestEvents } from './slices/requests'
 import { toolWindowsEvents } from './slices/tool-windows'
 import { pluginsEvents } from './slices/plugins'
@@ -57,6 +59,7 @@ export const eventMaps = [
   nestingEvents,
   scheduleEvents,
   boardEvents,
+  sessionMapEvents,
   requestEvents,
   notesEvents,
   queueEvents,
@@ -70,6 +73,7 @@ export const eventMaps = [
   accountEvents,
   nearLimitEvents,
   turnNoticeEvents,
+  ignoredSettingsEvents,
   engineAuthEvents,
   engineLimitsEvents,
   mcpRosterEvents,

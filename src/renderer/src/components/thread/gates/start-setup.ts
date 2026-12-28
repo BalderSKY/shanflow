@@ -14,7 +14,8 @@ import type {
   SupportedModel,
   ThinkingMode
 } from '@shared/protocol'
-import { capsOf, enginesWith, isExternalEngine, modelEngine, planAllowed } from '@shared/engines'
+import { capsOf, enginesWith, isExternalEngine, modelEngine } from '@shared/engines'
+import { switchedMode } from '@shared/modes'
 import { getT } from '../../../i18n'
 
 const ENGINES: readonly AgentEngine[] = enginesWith((c) => c.nests)
@@ -30,9 +31,9 @@ export function initialSetup(proposal: StartProposal, models: readonly Supported
   return listed && modelEngine(model) === proposal.plan.engine ? proposal.plan : rest
 }
 
-export function withEngine(setup: StartSetup, engine: AgentEngine): StartSetup {
+export function withEngine({ plan }: Pick<StartProposal, 'plan'>, setup: StartSetup, engine: AgentEngine): StartSetup {
   const { model: _model, effort: _effort, ...rest } = setup
-  return { ...rest, engine, mode: setup.mode === 'plan' && !planAllowed(engine) ? 'default' : setup.mode }
+  return { ...rest, engine, mode: switchedMode(plan, setup, engine) }
 }
 
 export function withModel(setup: StartSetup, value: string): StartSetup {

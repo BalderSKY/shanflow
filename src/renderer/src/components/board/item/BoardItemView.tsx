@@ -1,107 +1,110 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { useId, useState } from 'react'
-import type { Board, BoardItem, BoardTopic } from '@shared/protocol'
-import { boardItemByNumber, boardItemWaitsForUser, boardTopicOf } from '@shared/board/board-read'
-import { cx } from '../../controls/Button'
-import { useWide } from '../../lib/placement/ListLayout'
-import { relTime } from '../../lib/rel-time'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import type { Board, BoardItem, BoardStage } from '@shared/protocol'
+import { boardStageById, boardTopicOf } from '@shared/board/board-read'
+import { useT } from '../../../i18n'
+import { richT } from '../../../i18n/rich'
+import { isEditableTarget } from '../../lib/keyboard'
 import { useNow } from '../../lib/useNow'
-import { openBoardTopic } from '../board-act'
-import { useBoardHost, useBoardTopicDone } from '../board-host'
+import type { MenuPos } from '../../sidebar/RailMenu'
+import { formAt } from '../board-act'
+import { useBoardTopicDone } from '../board-host'
+import { BoardHeadGlyph } from '../BoardGlyphs'
 import { BoardLongText } from '../BoardLongText'
+import { BoardTopicMenu } from '../BoardTopicMenu'
 import { BoardTopicMark } from '../marks/BoardTopicMark'
 import { BoardFoundProvider, useItemFound } from './board-item-found'
+import { BoardItemBox } from './BoardItemBox'
 import { BoardItemPaneHead } from './BoardItemHead'
 import { BoardItemHistory } from './BoardItemHistory'
-import { BoardItemNow } from './BoardItemNow'
-import { BoardItemOtherSessions } from './BoardItemOtherSessions'
 import { BoardItemOutputs } from './BoardItemOutputs'
+import { BoardItemWho } from './BoardItemSession'
 import { BoardItemStages } from './BoardItemStages'
 import { BoardItemType } from './BoardItemType'
 
-const HALVES = 800
-
 export interface BoardItemViewProps {
-  board: Board
-  itemNumber: number
-  beside?: boolean | undefined
-}
-
-function MetaTopic({ topic }: { topic: BoardTopic }) {
-  const said = `${topic.name} · ${useBoardTopicDone(topic.id)}`
-  const s = useBoardHost().store.getState
-  return (
-    <button className="bdi-topic" aria-label={said} data-tip={said} onClick={() => openBoardTopic(s(), topic.id)}>
-      <BoardTopicMark topic={topic} />
-      <span>{topic.name}</span>
-    </button>
-  )
-}
-
-function Meta({ board, item, now }: { board: Board; item: BoardItem; now: number }) {
-  const topic = boardTopicOf(board, item)
-  return (
-    <div className="bdi-meta">
-      <BoardItemType board={board} item={item} />
-      <span>{' · '}</span>
-      {topic && <MetaTopic topic={topic} />}
-      <span>{`${topic ? ' · ' : ''}${relTime(item.createdAt, now)}`}</span>
-    </div>
-  )
-}
-
-interface ItemPageProps {
   board: Board
   item: BoardItem
   beside: boolean
 }
 
-function FoundPage(props: ItemPageProps) {
+function TopicButton({ board, item }: { board: Board; item: BoardItem }) {
+  const t = useT()
+  const ref = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState<MenuPos | null>(null)
+  const topic = boardTopicOf(board, item)
+  const done = useBoardTopicDone(topic?.id ?? '')
+  if (!board.topics.length) return null
   return (
-    <BoardFoundProvider value={useItemFound(props.item)}>
-      <ItemPage {...props} />
-    </BoardFoundProvider>
+    <>
+      <button
+        ref={ref}
+        className="bd-act bdi-topic"
+        data-tip={topic && `${topic.name} · ${done}`}
+        aria-haspopup="menu"
+        aria-expanded={pos !== null}
+        onClick={(e) => setPos(pos ? null : formAt(e.currentTarget, e.detail === 0))}
+      >
+        {topic && <BoardTopicMark topic={topic} />}
+        <span>{topic?.name ?? t('board.cardMenu.addToTopic')}</span>
+        <BoardHeadGlyph kind="chevron" />
+      </button>
+      {pos && <BoardTopicMenu board={board} item={item} pos={pos} visit inside={ref} onClose={() => setPos(null)} />}
+    </>
   )
 }
 
-function ItemPage({ board, item, beside }: ItemPageProps) {
+function InStage({ stage: { name, description } }: { stage: BoardStage }) {
+  const t = useT()
+  const tip = description ? { 'data-tip': description } : { 'data-tip': t('board-item.stage.in', { stage: name }), 'data-tip-cut': '' }
+  return (
+    <span className="bdi-instage" {...tip}>
+      {richT(t, 'board-item.stage.in', { stage: <span>{name}</span> })}
+    </span>
+  )
+}
+
+function stepByKey(e: KeyboardEvent<HTMLElement>): void {
+  if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || isEditableTarget(e.target)) return
+  if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || document.querySelector('.ctx-menu')) return
+  e.preventDefault()
+  document.querySelector<HTMLElement>(e.key === 'ArrowLeft' ? '.bd-step-previous' : '.bd-step-next')!.click()
+}
+
+export function BoardItemView({ board, item, beside }: BoardItemViewProps) {
+  const t = useT()
   const now = useNow()
   const titleId = useId()
-  const [page, setPage] = useState<HTMLElement | null>(null)
-  const wide = useWide(page, false, HALVES) && !beside
-  const judged = boardItemWaitsForUser(board, item)
-  const outputs = <BoardItemOutputs board={board} item={item} />
   return (
-    <div ref={setPage} className={cx('bdi', wide && 'bdi-wide')} role="region" aria-labelledby={titleId}>
-      {beside && <BoardItemPaneHead board={board} item={item} />}
-      <div className="bdi-scroll">
-        <div className="bdi-body">
-          <div className="bdi-top">
-            <h2 id={titleId} className="bdi-title">
+    <BoardFoundProvider value={useItemFound(item)}>
+      <div className="bdi" tabIndex={-1} role="region" aria-labelledby={titleId} onKeyDown={stepByKey}>
+        {beside && <BoardItemPaneHead board={board} item={item} />}
+        <div className="bdi-scroll">
+          <div className="bdi-body">
+            <div className="bdi-traits">
+              <TopicButton board={board} item={item} />
+              <BoardItemType board={board} item={item} />
+              {item.closed?.kind !== 'done' && <InStage stage={boardStageById(board, item.stageId)!} />}
+            </div>
+            <h2 id={titleId} className="bdi-title" tabIndex={-1}>
               {item.title}
             </h2>
-            <Meta board={board} item={item} now={now} />
-          </div>
-          <div className="bdi-left">
-            <BoardItemNow board={board} item={item} now={now} />
-            {judged && outputs}
-            {item.description && <BoardLongText text={item.description} />}
-            {!judged && outputs}
-          </div>
-          <div className="bdi-right">
-            <BoardItemStages board={board} item={item} now={now} wide={wide} />
-          </div>
-          <div className="bdi-left bdi-rest">
-            <BoardItemOtherSessions board={board} item={item} />
+            <BoardItemBox board={board} item={item} />
+            {item.description && (
+              <section>
+                <h3 className="bdi-sh">{t('board-item.desc.title')}</h3>
+                <BoardLongText text={item.description} />
+              </section>
+            )}
+            <BoardItemOutputs board={board} item={item} />
+            <BoardItemStages board={board} item={item} now={now} />
             <BoardItemHistory item={item} now={now} />
+            <div className="bdi-attr bdi-added">
+              <span className="bdi-by">{richT(t, 'board-item.who.added', { who: <BoardItemWho who={item.createdBy} /> })}</span>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </BoardFoundProvider>
   )
-}
-
-export function BoardItemView({ board, itemNumber, beside = false }: BoardItemViewProps) {
-  const item = boardItemByNumber(board, itemNumber)
-  return item ? <FoundPage key={item.number} board={board} item={item} beside={beside} /> : null
 }

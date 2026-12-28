@@ -9,6 +9,7 @@ export type RemoteSyncReason =
   | 'superseded'
   | 'jwt-expired'
   | 'creds-untrusted'
+  | 'login-expired'
   | 'creds-stale-login'
   | 'creds-invalid'
   | 'not-entitled'
@@ -32,6 +33,7 @@ export interface RemoteSyncStatus {
   readonly state: RemoteSyncState
   readonly reason?: RemoteSyncReason
   readonly view?: RemoteSyncView
+  readonly wasShared?: true
   readonly url?: string
   readonly scope?: 'machine'
   readonly devices?: readonly RemoteDevice[]

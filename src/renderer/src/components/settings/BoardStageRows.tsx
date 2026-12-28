@@ -8,6 +8,7 @@ import { IconButton, Picker, Switch } from '../controls'
 import { ENGINE_MARK, Grip } from '../icons'
 import { sessionEngine } from '@shared/engines'
 import { MoreMenu } from './ext/ExtItem'
+import { BoardStageWords } from './BoardStageWords'
 import { planBoardStageEdit, type BoardStageEdit } from './board-setup-model'
 import { BoardAddRow, BoardNameField, BoardRemoveSheet, BoardSetupError, useBoardSetupSave, type BoardTargetAsk } from './BoardSetupParts'
 
@@ -39,8 +40,13 @@ export function BoardStageRows({ board, projectId }: { board: Board; projectId: 
   const sessions = allSessions.filter((s) => s.projectId === projectId)
   const { error, save } = useBoardSetupSave(projectId, 'board-settings.problem.lastStage')
   const [removing, setRemoving] = useState<{ index: number; ask: BoardTargetAsk } | null>(null)
+  const [describing, setDescribing] = useState<string | null>(null)
   const dragFrom = useRef<number | null>(null)
   const edit = (e: BoardStageEdit, ask?: (a: BoardTargetAsk) => void): void => void save(planBoardStageEdit(board, e), ask)
+  const describe = async (index: number, { id }: BoardStage, description: string): Promise<void> => {
+    await save(planBoardStageEdit(board, { kind: 'describe', index, description }))
+    setDescribing((now) => (now === id ? null : now))
+  }
   const move = (from: number, to: number): void => {
     if (to >= 0 && to < board.stages.length && to !== from) edit({ kind: 'move', from, to })
   }
@@ -101,6 +107,7 @@ export function BoardStageRows({ board, projectId }: { board: Board; projectId: 
             </span>
             <MoreMenu
               entries={[
+                ...(stage.description ? [] : [{ label: t('board-settings.describe'), run: () => setDescribing(stage.id) }]),
                 {
                   label: t('board-settings.remove'),
                   danger: true,
@@ -108,6 +115,14 @@ export function BoardStageRows({ board, projectId }: { board: Board; projectId: 
                 }
               ]}
             />
+            {(stage.description || describing === stage.id) && (
+              <BoardStageWords
+                key={stage.description}
+                stage={stage}
+                autoFocus={!stage.description}
+                onCommit={(text) => void describe(i, stage, text)}
+              />
+            )}
           </div>
         ))}
         <BoardAddRow

@@ -23,11 +23,12 @@ import type {
 } from '@shared/protocol'
 import { DEFAULT_SETTINGS, isRunOnlyEffort } from '@shared/protocol'
 import { profilesOn } from '@shared/browser-levels'
-import { mergeOverrides } from '@shared/options'
+import { mergeOverrides, type NewViewPicks } from '@shared/options'
 import { CODEX_DEFAULT_MODEL, CODEX_DEFAULT_THINKING } from '@shared/codex'
 import { ENGINES, EXTERNAL_ENGINES, modelEngine } from '@shared/engines'
 import type { State } from '../types'
 import type { Slice, StoreGet, StoreSet } from './kit'
+import { createConversationLimitsSlice, type ConversationLimitsSlice } from './conversation-limits'
 import { advertisedWindow, sessionEngineOf } from '../context-window'
 import { effectiveOptions } from '../effective-options'
 import { applyDensity, applyTheme, resolveTheme } from '../helpers'
@@ -80,7 +81,7 @@ function nextEphemeralEffort(
   return next
 }
 
-export interface SettingsSlice {
+export interface SettingsSlice extends ConversationLimitsSlice {
   account: AccountFacts
   theme: 'light' | 'dark'
   themePref: ThemePref
@@ -160,11 +161,12 @@ export interface SettingsSlice {
   forgetBrowserProfile(profileId: string): void
   setAppBrowserChrome(on: boolean): void
   effectiveOptions(sessionId: string | null, engine?: AgentEngine): SessionOptions
-  newOpts: OptionOverrides
-  setNewOpts(patch: OptionOverrides): void
+  newOpts: NewViewPicks
+  setNewOpts(patch: NewViewPicks): void
 }
 
-export const createSettingsSlice: Slice<SettingsSlice> = (set, get) => ({
+export const createSettingsSlice: Slice<SettingsSlice> = (set, get, store) => ({
+  ...createConversationLimitsSlice(set, get, store),
   account: {},
   theme: 'light',
   themePref: 'system',

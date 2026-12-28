@@ -32,7 +32,11 @@ export class IdleParkController {
       this.seams.messaging.setQueuePaused(sessionId, true)
     }
     this.clearIdleDefer(sessionId)
-    if (this.registry.liveRun(sessionId)) return this.parkIfIdle(sessionId)
+    if (this.registry.liveRun(sessionId)) {
+      const stoppedElsewhere = (info.end === 'interrupted' || info.maybeStoppedOnPhone) && !this.registry.isStopped(sessionId)
+      if (stoppedElsewhere) this.seams.events.publish('stopRequested', sessionId)
+      return this.parkIfIdle(sessionId)
+    }
     if (this.registry.isStopping(sessionId)) this.registry.advance(sessionId, 'settle')
     if (info.end === 'planLimit') this.settle(sessionId, 'stopped')
     else if (info.end === 'failed') this.settle(sessionId, 'error')
@@ -53,7 +57,7 @@ export class IdleParkController {
     this.registry.deleteTarget(sessionId)
     const facts = this.ends.take(sessionId)
     const { messaging } = this.seams
-    const queuedNext = messaging.queuedSessionIds().includes(sessionId) && !messaging.isQueuePaused(sessionId)
+    const queuedNext = messaging.queuedSessionIds().includes(sessionId) && !messaging.isQueuePaused(sessionId) && !this.registry.holdsQueue(sessionId)
     this.settle(sessionId, terminalOf(facts))
     this.seams.events.publish('turnEnded', sessionId, facts, { parked, compact, queuedNext })
     this.seams.events.publish('reviewSignal', sessionId, 'recompute')

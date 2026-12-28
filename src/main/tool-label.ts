@@ -4,6 +4,7 @@ import { isBrowserTool, isChromeExtTool, isChromeTool } from './browser/tool-row
 import { isTerminalTool } from './terminal/tool-rows'
 import { computerLabel } from './computer/tool-rows'
 import { boardLabel } from './session/board/board-tool-rows'
+import { sessionMapLabel } from './session/session-map/map-tool-rows'
 
 const CHECK_MERMAID = 'mcp__diagram__check_mermaid'
 
@@ -54,5 +55,5 @@ export function label(toolName: string): string {
   if (isChromeExtTool(toolName)) return 'Your browser'
   if (isChromeTool(toolName)) return 'Chrome'
   if (isTerminalTool(toolName)) return 'Terminal'
-  return LABEL_BY_TOOL[toolName] ?? computerLabel(toolName) ?? boardLabel(toolName) ?? toolName
+  return LABEL_BY_TOOL[toolName] ?? computerLabel(toolName) ?? boardLabel(toolName) ?? sessionMapLabel(toolName) ?? toolName
 }

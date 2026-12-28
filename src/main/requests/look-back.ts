@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { RequestScope, Session } from '@shared/protocol'
+import { yieldToEventLoop } from '../transcript/stream'
 import type { Made } from './created-links'
 
 const COUNTING_RULES = 1
@@ -48,6 +49,7 @@ export class LookBack {
   }
 
   private async lookAt(session: Session): Promise<void> {
+    await yieldToEventLoop()
     const made = await this.deps.read(session).catch(() => null)
     if (!made) return
     if (made.length) await this.deps.add(session.id, made)

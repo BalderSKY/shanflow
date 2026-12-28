@@ -16,9 +16,10 @@ import type {
 } from '@shared/protocol'
 import { ownsWorktree, sessionRoot } from '@shared/protocol'
 import { aName, isClaudeSession, knownEngine, sessionEngine } from '@shared/engines'
-import type { Awaitable, Ports } from '../ports'
+import type { Ports } from '../ports'
 import { logger } from '../platform/logger'
 import { requireSession } from './session-lookup'
+import { dropConversationFiles } from './gone-conversation'
 import { newSessionRecord } from './new-session-record'
 import type { NewThreadWarm } from './warm/new-thread-warm'
 import { SessionForkRewind } from './session-fork-rewind'
@@ -205,7 +206,7 @@ export class SessionLifecycle {
     this.ports.nestRecords?.delete(sessionId)
     this.ports.asideRecords?.delete(sessionId)
     const transcriptDeleted = closing?.agentSessionId && !keepFiles
-      ? this.dropAgentArtifacts(closing, closing.agentSessionId)
+      ? dropConversationFiles(this.ports, closing, closing.agentSessionId)
       : false
     const handedOver = closing ? this.nest.releaseBeforeDelete(closing) : false
     this.ports.sessionStore.deleteSession(sessionId)
@@ -219,13 +220,6 @@ export class SessionLifecycle {
 
   private syncLocks(session: Session): void {
     if (session.worktree) void this.host.worktrees.locks.sync(session.projectId, session.projectPath, [session.worktree.path])
-  }
-
-  private dropAgentArtifacts(closing: Session, agentSessionId: string): Awaitable<boolean> {
-    this.ports.subagents.delete(agentSessionId)
-    this.ports.interrupted.delete(agentSessionId)
-    this.ports.answeredQuestions?.delete(agentSessionId)
-    return this.ports.transcripts.deleteTranscript(sessionRoot(closing), agentSessionId)
   }
 
   private isRunningExternal(sessionId: string): boolean {

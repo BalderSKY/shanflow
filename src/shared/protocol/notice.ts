@@ -16,4 +16,10 @@ export interface TurnFailure {
   autoContinuedAt?: number
 }
 
-export type TurnNotice = TurnFailure | { kind: 'stopped' }
+export type TurnNotice = TurnFailure | { kind: 'stopped' } | { kind: 'new-conversation' }
+
+export interface IgnoredSetting {
+  name: string
+  server?: string
+  untrusted?: true
+}

@@ -30,27 +30,29 @@ export function Breadcrumb({ path }: { path: string }): React.JSX.Element {
   )
 }
 
+export const showsRendered = ({ isHtml, preview, raw }: FileReader): boolean => (isHtml ? preview : !raw)
+
 export function ReaderFaces({ reader, rule = true }: { reader: FileReader; rule?: boolean }): React.JSX.Element | null {
-  const { rk, isHtml, raw, setRaw, preview, setPreview } = reader
+  const { rk, isHtml, setRaw, setPreview } = reader
   if (!rk) return null
   const show = (asRendered: boolean): void => {
     log('glance-view-mode', { mode: asRendered ? 'rendered' : 'raw' })
     if (isHtml) setPreview(asRendered)
     else setRaw(!asRendered)
   }
-  return <FacesPair rendered={isHtml ? preview : !raw} onShow={show} rule={rule} />
+  return <FacesPair rendered={showsRendered(reader)} onShow={show} rule={rule} />
 }
 
 export function ReaderBody({
   reader,
   image,
   imageTools,
-  onOpenWindow
+  onBrowse
 }: {
   reader: FileReader
   image: ImageZoom
   imageTools?: boolean | undefined
-  onOpenWindow: () => void
+  onBrowse?: ((path: string) => void) | undefined
 }): React.JSX.Element {
   const { content, path, raw, preview, rk, bodyRef, find, canFind, lineFind, wrap, toggleWrap, canWrap, stale } = reader
   const t = useT()
@@ -114,7 +116,7 @@ export function ReaderBody({
             wrap={wrap}
             scrollRef={bodyRef}
             find={lineFind ? { byLine: find.byLine, activeLine: find.activeLine } : undefined}
-            onOpenWindow={onOpenWindow}
+            onBrowse={onBrowse}
             noVirtual={zoom !== 1}
             git={git}
             image={image}

@@ -3,9 +3,9 @@ import type { InAppPlacement } from '@shared/protocol'
 import type { State } from './types'
 import { browserOnScreen, panelOpen } from './dock-visibility'
 
-export type ToolId = 'details' | 'browser' | 'files' | 'changes' | 'terminal' | 'tasks' | 'board'
+export type ToolId = 'details' | 'browser' | 'files' | 'changes' | 'terminal' | 'tasks' | 'board' | 'sessionMap'
 
-export const TOOL_IDS: readonly ToolId[] = ['details', 'browser', 'files', 'changes', 'terminal', 'tasks', 'board']
+export const TOOL_IDS: readonly ToolId[] = ['details', 'browser', 'files', 'changes', 'terminal', 'tasks', 'board', 'sessionMap']
 
 export interface ToolSlotAdapter {
   show(s: State, placement: InAppPlacement): void
@@ -47,7 +47,8 @@ const DEFAULTS: Record<ToolId, ToolSlotAdapter> = {
   files: dockFacet('files'),
   changes: dockFacet('changes'),
   tasks: dockFacet('tasks'),
-  board: dockFacet('board')
+  board: dockFacet('board'),
+  sessionMap: dockFacet('sessionMap')
 }
 
 const registered: Partial<Record<ToolId, ToolSlotAdapter>> = {}

@@ -5,12 +5,7 @@ import { enginesWith } from '@shared/engines'
 import { MAX_START_TASKS, isCommitSha, isSafeBranchName } from '@shared/nesting'
 import type { AppToolDef, AppToolServer, PeerSendOptions } from '../../ports'
 import { MESSAGE_BUS_SERVER } from '../../app-mcp-names'
-
-export interface AgentSessionRow {
-  id: string
-  title: string
-  lastActive: number
-}
+import type { AgentSessionRow } from './session-list'
 
 export interface StartRequest {
   title: string
@@ -27,6 +22,7 @@ export interface StartRequest {
 
 export interface CrossSessionSends {
   listSessionsForAgent(fromSessionId: string, query?: string): AgentSessionRow[]
+  sessionListNote?(fromSessionId: string): string | undefined
   sendMessage(fromSessionId: string, target: string, message: string, options?: PeerSendOptions): Promise<string>
   startSessions(fromSessionId: string, requests: StartRequest[], signal: AbortSignal): Promise<string>
 }
@@ -77,7 +73,7 @@ const START_TASK = z.object({
   kind: z
     .enum(['task', 'review'])
     .describe(
-      'review: check changes without editing anything. It runs read-only in this folder and is pointed at `review_target` (the uncommitted changes unless you set it). task: anything else, including read-only research or analysis (say in the brief if it must not change files).'
+      'review: check changes without editing anything. It runs read-only in this folder and is pointed at `review_target` (the uncommitted changes unless you set it). Its permission mode is fixed, whatever this session\'s is: it shows as Read-only, or as Ask on Antigravity, and neither you nor the user can change it. task: anything else, including read-only research or analysis (say in the brief if it must not change files).'
     ),
   brief: z
     .string()
@@ -124,7 +120,7 @@ export const CROSS_SESSION_TOOLS: readonly AppToolDef[] = [
   {
     name: 'list_sessions',
     description:
-      'List other sessions you can message (this project, plus any projects linked to it) to find a target. Returns candidates with id, title, and lastActive. Fuzzy-match the title yourself, then call send_message_to_session with its id.',
+      'List other sessions you can message (this project, plus any projects linked to it) to find a target. Returns candidates with id, title, lastActive and, for a nested session, startedBy: the session that started it. Fuzzy-match the title yourself, then call send_message_to_session with its id.',
     shape: LIST_SHAPE,
     annotations: { title: 'List sessions', readOnlyHint: true, openWorldHint: false }
   },
@@ -132,7 +128,7 @@ export const CROSS_SESSION_TOOLS: readonly AppToolDef[] = [
     name: 'send_message_to_session',
     waitsOnUser: true,
     description:
-      "Message ANOTHER session — in this project, or in a project linked to it (to notify, hand off to, or ask it something). Call this ONCE with the full message text — there are no files to write; we record it durably and deliver it directly to the recipient. The user confirms each send unless they trust that session; a session you started, or the one that started you, needs no confirm. `target` is the other session's id, or its name (if the name matches several sessions or none, the user picks). Related points usually fit in one message, and a reply that only acknowledges isn't needed.",
+      "Message ANOTHER session — in this project, or in a project linked to it (to notify, hand off to, or ask it something). Call this ONCE with the full message text — there are no files to write; we record it durably and deliver it directly to the recipient. The user confirms each send unless they trust that session; a session you started, or the one that started you, needs no confirm. `target` is the other session's id, or its name (if the name matches several sessions or none, the user picks). Related points usually fit in one message, and a reply that only acknowledges isn't needed. If another session started you, message only that one, unless the user or your brief asks you to message another or you're replying. For work another session's nested session is doing, message the session that started it, unless the user names the nested one.",
     shape: SEND_SHAPE,
     annotations: { title: 'Send message to session', openWorldHint: false }
   },
@@ -183,7 +179,9 @@ export function crossSessionServer(sends: CrossSessionSends): AppToolServer {
   const call: AppToolServer['call'] = async (origin, tool, args, signal) => {
     if (tool === 'list_sessions') {
       const a = parsed(LIST_SHAPE, args)
-      return a ? JSON.stringify(sends.listSessionsForAgent(origin, a.query)) : badArgs(tool)
+      if (!a) return badArgs(tool)
+      const note = sends.sessionListNote?.(origin)
+      return `${note ? `${note}\n` : ''}${JSON.stringify(sends.listSessionsForAgent(origin, a.query))}`
     }
     if (tool === 'send_message_to_session') {
       const a = parsed(SEND_SHAPE, args)

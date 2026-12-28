@@ -260,13 +260,13 @@ function Slide({ slideRef, anchor, list, open, cover, leaving, still, warm, onCl
           if (list.afterPick) requestAnimationFrame(list.afterPick)
         }}
         onKeyDownCapture={(e) => {
-          if (inMenu(e.target) || (e.target as Element).closest(TYPING)) return
+          if (e.altKey || inMenu(e.target) || (e.target as Element).closest(TYPING)) return
           const tab = e.key === 'Tab' && e.ctrlKey
           if (!(tab || e.key === 'ArrowDown' || e.key === 'ArrowUp')) return
           e.preventDefault()
           e.stopPropagation()
           const dir = e.key === 'ArrowUp' || (tab && e.shiftKey) ? -1 : 1
-          stepRows(slideRef.current!, tab ? list.items : `${list.items}, .dir-row`, dir)
+          stepRows(slideRef.current!, tab ? list.items : `${list.items}, .dir-row, button.bd-ghead`, dir)
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.target as Element).matches(list.items)) {

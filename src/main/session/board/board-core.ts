@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { BoardService } from '../../board/board-service'
 
-export interface BoardCore extends Pick<BoardService, 'get' | 'isOn' | 'history' | 'apply'> {
+export interface BoardCore extends Pick<BoardService, 'get' | 'isOn' | 'history' | 'images' | 'apply'> {
   shownSessionId(): string | null
   open(projectId: string, itemNumber?: number): void
 }

@@ -290,6 +290,12 @@
   text-decoration-color: var(--border-strong);
   text-underline-offset: 2px;
 }
+.settings-modal .set-row .info span.keep-line {
+  text-wrap: balance;
+}
+.settings-modal .set-row .info span.keep-line.bad {
+  color: var(--danger);
+}
 .settings-modal .set-row .info span.consq a:hover {
   text-decoration-color: var(--text-2);
 }

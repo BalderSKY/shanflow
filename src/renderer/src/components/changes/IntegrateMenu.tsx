@@ -172,7 +172,7 @@ export function IntegrateMenu({
                 <FactDot />
                 {richT(t, 'review.integrate.mergeBase', { sha: <b>{facts.mergeBase.slice(0, 7)}</b> })}
                 <FactDot />
-                {t('review.integrate.stats', { count: n, add: String(facts.summary.additions), del: String(facts.summary.deletions) })}
+                {facts.summary.unreadable ? t('review.empty.unreadable') : t('review.integrate.stats', { count: n, add: String(facts.summary.additions), del: String(facts.summary.deletions) })}
               </>
             )}
           </div>

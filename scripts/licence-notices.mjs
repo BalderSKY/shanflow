@@ -1,16 +1,25 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listedPackages, packedPackages } from './notices/shipped.mjs'
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const NOTICES = join(APP, 'build', 'THIRD-PARTY-NOTICES.txt')
+const RECORDED = join(APP, '.cache', 'bundled-packages.json')
 const BEGIN = '=== BEGIN GENERATED DEPENDENCY NOTICES (scripts/licence-notices.mjs) ==='
 const END = '=== END GENERATED DEPENDENCY NOTICES ==='
 
-const BUNDLED_DEV = ['react', 'react-dom', 'zustand', 'react-markdown', 'remark-gfm', 'js-yaml']
+const BUILD_HELPERS = ['vite', 'electron-vite']
+
+const TEXT_FROM = [
+  [/^@anthropic-ai\/claude-agent-sdk-/, 'node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/LICENSE.md'],
+  [/^@transcribe-cpp\//, 'node_modules/@transcribe-cpp/darwin-arm64-metal/licenses/LICENSE'],
+  [/^@koromix\/koffi-/, 'node_modules/koffi/LICENSE.txt'],
+  [/^@xterm\/headless$/, 'node_modules/@xterm/xterm/LICENSE'],
+  [/^saxes$/, 'scripts/notices/licences/saxes.txt']
+]
 
 const PERMISSIVE = new Set([
   'MIT',
@@ -24,7 +33,8 @@ const PERMISSIVE = new Set([
   'CC0-1.0',
   'OFL-1.1',
   'Python-2.0',
-  'BlueOak-1.0.0'
+  'BlueOak-1.0.0',
+  'Unicode-3.0'
 ])
 const LICENCE_FILE = /^(licen[sc]e|copying|notice)([-.].*)?(\.(md|txt))?$/i
 
@@ -43,55 +53,6 @@ const SNIFF = [
   [/sil open font license/i, 'OFL-1.1']
 ]
 
-function tree(dev) {
-  const args = ['ls', '--all', '--json', '--long=false']
-  if (!dev) args.push('--omit=dev')
-  const run = spawnSync('npm', args, { cwd: APP, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-  return JSON.parse(run.stdout)
-}
-
-function reachable(node, roots) {
-  const found = new Set()
-  const index = new Map()
-  const collect = (n) => {
-    for (const [name, child] of Object.entries(n.dependencies || {})) {
-      if (!index.has(name)) {
-        index.set(name, child)
-        collect(child)
-      }
-    }
-  }
-  collect(node)
-  const visit = (name) => {
-    if (found.has(name) || !index.has(name)) return
-    found.add(name)
-    for (const dep of Object.keys(index.get(name).dependencies || {})) visit(dep)
-  }
-  for (const r of roots) visit(r)
-  return found
-}
-
-function indexInstalled(root, into = new Map(), depth = 0) {
-  if (depth > 6 || !existsSync(root)) return into
-  for (const entry of readdirSync(root)) {
-    if (entry.startsWith('.')) continue
-    const dir = join(root, entry)
-    if (!statSync(dir).isDirectory()) continue
-    if (entry.startsWith('@')) {
-      for (const sub of readdirSync(dir)) {
-        const d = join(dir, sub)
-        if (statSync(d).isDirectory()) record(`${entry}/${sub}`, d, into, depth)
-      }
-    } else record(entry, dir, into, depth)
-  }
-  return into
-}
-
-function record(name, dir, into, depth) {
-  if (!into.has(name) && existsSync(join(dir, 'package.json'))) into.set(name, dir)
-  indexInstalled(join(dir, 'node_modules'), into, depth + 1)
-}
-
 function licenceId(pkg) {
   if (typeof pkg.license === 'string') return pkg.license
   if (pkg.license?.type) return pkg.license.type
@@ -99,9 +60,11 @@ function licenceId(pkg) {
   return ''
 }
 
-function licenceText(dir) {
-  const file = readdirSync(dir).find((f) => LICENCE_FILE.test(f) && statSync(join(dir, f)).isFile())
-  return file ? readFileSync(join(dir, file), 'utf8').trim() : ''
+function licenceText(name, dir) {
+  const file = existsSync(dir) && readdirSync(dir).find((f) => LICENCE_FILE.test(f) && statSync(join(dir, f)).isFile())
+  const path = file ? join(dir, file) : TEXT_FROM.find(([re]) => re.test(name))?.[1]
+  if (!path) return ''
+  return readFileSync(resolve(APP, path), 'utf8').replace(/\r\n/g, '\n').split('\n# Licenses of bundled dependencies')[0].trim()
 }
 
 function copyrightLines(text, pkg) {
@@ -120,28 +83,30 @@ const shape = (text) =>
     .trim()
     .toLowerCase()
 
-function collect() {
-  const prod = reachable(tree(false), Object.keys(tree(false).dependencies || {}))
-  const full = tree(true)
-  const bundled = reachable(full, BUNDLED_DEV)
-  const names = [...new Set([...prod, ...bundled])].sort()
-  const installed = indexInstalled(join(APP, 'node_modules'))
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
+const key = (p) => `${p.name}@${p.version}`
 
+function shipped() {
+  if (!existsSync(RECORDED)) throw new Error('no record of what the build bundles: run npm run build:dev first')
+  const lock = readJson(join(APP, 'package-lock.json'))
+  const helpers = BUILD_HELPERS.map((name) => ({ name, path: `node_modules/${name}`, version: lock.packages[`node_modules/${name}`].version }))
+  const all = [...packedPackages(lock), ...readJson(RECORDED), ...helpers, ...readJson(join(APP, 'scripts', 'notices', 'parts.json'))]
+  const licences = new Map(all.map((p) => [key(p), lock.packages[p.path]?.license]))
+  return [...new Map(all.map((p) => [key(p), { licence: licences.get(key(p)), ...p }])).values()].sort((a, b) => (key(a) < key(b) ? -1 : 1))
+}
+
+function collect() {
   const packages = []
   const review = []
   const notes = []
-  for (const name of names) {
-    const dir = installed.get(name)
-    if (!dir) {
-      notes.push(`${name}: not installed on this host, so not packed`)
-      continue
-    }
-    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-    const text = licenceText(dir)
+  for (const { name, version, path, licence, url: partUrl, text: partText } of shipped()) {
+    const dir = path && join(APP, path)
+    const pkg = dir && existsSync(dir) ? readJson(join(dir, 'package.json')) : { license: licence, homepage: partUrl }
+    const text = partText ? readFileSync(join(APP, partText), 'utf8').trim() : licenceText(name, dir)
     const sniffed = text && SNIFF.find(([re]) => re.test(text))
     const id = licenceId(pkg) || (sniffed ? `${sniffed[1]} (read from the licence file)` : '')
     const url = pkg.homepage || (typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url) || ''
-    const entry = { name, version: pkg.version, id, text, url: url.replace(/^git\+|\.git$/g, '') }
+    const entry = { name, version, id, text, url: url.replace(/^git\+|\.git$/g, '') }
     entry.copyrights = copyrightLines(text, pkg)
     packages.push(entry)
 
@@ -150,10 +115,10 @@ function collect() {
       .split(/\s+(?:OR|AND)\s+|[()]/)
       .filter(Boolean)
       .some((t) => PERMISSIVE.has(t.replace(/\(.*/, '').trim()))
-    if (own) notes.push(`${name}@${pkg.version}: ${ACKNOWLEDGED[own]}`)
-    else if (!id) review.push(`${name}@${pkg.version}: no licence field and no licence file`)
-    else if (!permissive) review.push(`${name}@${pkg.version}: licence "${id}" is not permissive and not acknowledged`)
-    else if (!text) notes.push(`${name}@${pkg.version}: declares ${id} but ships no licence file to quote`)
+    if (own) notes.push(`${name}@${version}: ${ACKNOWLEDGED[own]}`)
+    else if (!id) review.push(`${name}@${version}: no licence field and no licence file`)
+    else if (!permissive) review.push(`${name}@${version}: licence "${id}" is not permissive and not acknowledged`)
+    else if (!text) notes.push(`${name}@${version}: declares ${id} but ships no licence file to quote`)
   }
   return { packages, review, notes }
 }
@@ -170,7 +135,7 @@ function render(packages) {
   const out = [
     BEGIN,
     '',
-    `Generated from the installed tree; ${packages.length} packages ship inside this application.`,
+    `Generated from the lock file and the build; ${packages.length} packages ship inside this application.`,
     'Each block lists the packages under one licence, their copyright notices, then that licence in full.',
     ''
   ]
@@ -183,6 +148,25 @@ function render(packages) {
   }
   out.push(END)
   return out.join('\n')
+}
+
+function differences() {
+  const ships = new Set(shipped().map(key))
+  const listed = new Set(listedPackages(readFileSync(NOTICES, 'utf8')).map(key))
+  return [
+    ...[...ships].filter((p) => !listed.has(p)).map((p) => `${p} ships and is not listed`),
+    ...[...listed].filter((p) => !ships.has(p)).map((p) => `${p} is listed and does not ship`)
+  ]
+}
+
+if (process.argv.includes('--check')) {
+  const wrong = differences()
+  if (wrong.length) {
+    console.error(`build/THIRD-PARTY-NOTICES.txt is out of date (npm run notices:write):\n  ${wrong.join('\n  ')}`)
+    process.exit(1)
+  }
+  console.log('build/THIRD-PARTY-NOTICES.txt lists every package that ships')
+  process.exit(0)
 }
 
 const { packages, review, notes } = collect()

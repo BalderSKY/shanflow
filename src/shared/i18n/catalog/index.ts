@@ -14,6 +14,7 @@ import enBoard from './en/board.json'
 import enBoardItem from './en/board-item.json'
 import enBoardSettings from './en/board-settings.json'
 import enBoardPicker from './en/board-picker.json'
+import enSessionMap from './en/session-map.json'
 import viChrome from './vi/chrome.json'
 import viCommon from './vi/common.json'
 import viComposer from './vi/composer.json'
@@ -28,6 +29,7 @@ import viBoard from './vi/board.json'
 import viBoardItem from './vi/board-item.json'
 import viBoardSettings from './vi/board-settings.json'
 import viBoardPicker from './vi/board-picker.json'
+import viSessionMap from './vi/session-map.json'
 
 const EN = {
   common: enCommon,
@@ -43,7 +45,8 @@ const EN = {
   board: enBoard,
   'board-item': enBoardItem,
   'board-settings': enBoardSettings,
-  'board-picker': enBoardPicker
+  'board-picker': enBoardPicker,
+  'session-map': enSessionMap
 }
 
 const VI: Record<Namespace, Record<string, string>> = {
@@ -60,7 +63,8 @@ const VI: Record<Namespace, Record<string, string>> = {
   board: viBoard,
   'board-item': viBoardItem,
   'board-settings': viBoardSettings,
-  'board-picker': viBoardPicker
+  'board-picker': viBoardPicker,
+  'session-map': viSessionMap
 }
 
 type EnCatalog = typeof EN

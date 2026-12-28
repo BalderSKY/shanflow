@@ -360,6 +360,23 @@
   min-width: 0;
   flex: none;
 }
+.ladder-head .right:has(> .head-find) {
+  flex: 1 0 auto;
+  justify-content: flex-end;
+}
+.ladder-head .right > .head-find {
+  flex: 1 0 80px;
+  width: 80px;
+  max-width: 220px;
+}
+.head-find input {
+  text-overflow: ellipsis;
+}
+@container (width <= 480px) {
+  .ladder-head:has(.head-find) .nm {
+    display: none;
+  }
+}
 .ladder-head .pname {
   font-size: var(--fs-label);
   color: var(--text);
@@ -432,7 +449,7 @@
   stroke-width: 1.5;
   fill: none;
 }
-:is(.ladder-head, .fv-acts, .bdi-head, .bd-band) .ico-btn {
+:is(.ladder-head, .fv-acts, .bdi-head, .bd-band, .bd-intro) .ico-btn {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -446,14 +463,14 @@
   color: var(--text-3);
   cursor: pointer;
 }
-:is(.ladder-head, .fv-acts, .bdi-head, .bd-band) .ico-btn svg {
+:is(.ladder-head, .fv-acts, .bdi-head, .bd-band, .bd-intro) .ico-btn svg {
   width: 14px;
   height: 14px;
   stroke: currentColor;
   stroke-width: 1.4;
   fill: none;
 }
-:is(.ladder-head, .fv-acts, .bdi-head, .bd-band) .ico-btn:hover:not(:disabled) {
+:is(.ladder-head, .fv-acts, .bdi-head, .bd-band, .bd-intro) .ico-btn:hover:not(:disabled) {
   color: var(--text);
   background: var(--card-2);
 }
@@ -643,6 +660,7 @@
   z-index: var(--ladder-z-full, 82);
   background: var(--surface);
 }
+.ladder-dock.messages-panel .ladder-body,
 .ladder-dock.full .ladder-body {
   margin-top: 0;
 }

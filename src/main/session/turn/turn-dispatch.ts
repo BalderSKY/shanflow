@@ -26,7 +26,8 @@ import type { TurnRunner } from './turn-runner'
 import { liveOptions } from './live-options'
 import { liveSteering } from './live-steering'
 import type { TurnSeams } from './turn-seams'
-import { returnRefusedSteer } from './steer-recovery'
+import type { RecoveredSteer } from './turn-events'
+import { composedSteer, returnRefusedSteer } from './steer-recovery'
 import { requireSession } from '../session-lookup'
 import { runLoopCommand } from '../schedule/loop-command'
 import { logger } from '../../platform/logger'
@@ -67,6 +68,7 @@ interface SteerArgs {
   images: PromptImage[] | undefined
   overrides: OptionOverrides
   extras: SendExtras
+  composed: RecoveredSteer
   remote: boolean
 }
 
@@ -143,6 +145,7 @@ export class TurnDispatcher {
   private queue(sessionId: string, text: string, { attachments, mention, clientMsgId }: SendExtras): SendReceipt {
     dlog.info(`[${sessionId.slice(0, 8)}] sendPrompt → queued`)
     this.ports.usage?.count('turn.queued', engineDims(this.ports.sessionStore.getSession(sessionId)))
+    this.registry.endCarriedHold(sessionId)
     this.seams.messaging.enqueuePrompt(sessionId, {
       clientMsgId: clientMsgId ?? randomUUID(),
       text,
@@ -173,7 +176,8 @@ export class TurnDispatcher {
     const withAttachments = (text: string): string => withMarker(withNotes(text, extras.attachments?.pageNotes), attachMarker)
     const remote = this.remoteOrigin(sessionId, extras)
     const text = remote ? withAttachments(prompt) : withAttachments(expandSendCommand(prompt))
-    if (steering) return this.steerLive(steering, { sessionId, prompt, text, images, overrides, extras, remote })
+    const composed = composedSteer(prompt, extras)
+    if (steering) return this.steerLive(steering, { sessionId, prompt, text, images, overrides, extras, composed, remote })
     this.starting.add(sessionId)
     let report: string | undefined
     try {
@@ -184,8 +188,9 @@ export class TurnDispatcher {
       }
       while (this.registry.isRunning(sessionId)) await this.registry.released(sessionId)
       report = prompt.trimStart().startsWith('/') ? undefined : this.seams.messaging.heldReport(sessionId)
-      const withReport = report ? `${text}\n\n${report}` : text
-      this.parts.runner.runTurn({ sessionId, prompt: withReport, perCall: overrides, images, clientMsgId, now: extras.now })
+      const withReport = (t: string): string => (report ? `${t}\n\n${report}` : t)
+      const steer = { ...composed, text: withReport(prompt) }
+      this.parts.runner.runTurn({ sessionId, prompt: withReport(text), perCall: overrides, images, clientMsgId, now: extras.now, composed: steer })
     } finally {
       this.starting.delete(sessionId)
       if (report && this.registry.isRunning(sessionId)) this.seams.messaging.heldReportCarried(sessionId)
@@ -204,19 +209,13 @@ export class TurnDispatcher {
   }
 
   private async steerLive(steering: SteerControl, a: SteerArgs): Promise<SendReceipt> {
-    const { sessionId, extras, extras: { clientMsgId }, images } = a
+    const { sessionId, extras, extras: { clientMsgId }, images, composed } = a
+    if (clientMsgId) this.seams.events.publish('steerSent', sessionId, composed)
     try {
       await this.pushSteer(steering, { sessionId, prompt: a.text, images, overrides: a.overrides, clientMsgId, now: extras.now })
     } catch (err) {
       if (extras.keepHeldCards) return this.deliver(sessionId, a.prompt, a.overrides, { ...extras, delivery: 'fresh' })
-      returnRefusedSteer(this.seams, sessionId, {
-        clientMsgId: clientMsgId ?? randomUUID(),
-        text: a.prompt,
-        images: extras.attachments?.images,
-        files: extras.attachments?.files,
-        pageNotes: extras.attachments?.pageNotes,
-        mention: extras.mention
-      }, err)
+      returnRefusedSteer(this.seams, sessionId, composed, err)
       return QUEUED
     }
     if (!a.remote) this.mirror.speak(sessionId, a.text, [clientMsgId])

@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { AsideQuestion, AutoDenialApproval, EngineAuth, EngineLimits, EngineLimitWindow } from '@shared/protocol'
+import type { AsideQuestion, AutoDenialApproval, EngineAuth, EngineLimits, EngineLimitWindow, EngineRecheck, PlanUsageSample, SupportedModel, TaskOutputTail } from '@shared/protocol'
 import type { BackgroundCommands } from './background-commands'
-import type { EngineRecheck, PlanUsageSample, SupportedModel } from '@shared/protocol'
 import { logger } from '../platform/logger'
 import type { AgentRun, AsideAnswer, AsideStream, CodexAsideSource, CodexEnginePort } from '../ports'
 import type { CrossAgentOutcome, CrossAgentSink, CrossAgentSpec, StartTurnParams, WarmFacts } from '../ports'
@@ -101,7 +100,7 @@ export class CodexEngine implements CodexEnginePort, CodexThreadsAccess {
     this.feeds = new EngineFeeds({
       ensure: () => this.feedServer(),
       current: () => this.supervisor.current(),
-      recycle: () => this.supervisor.recycle((serverPid) => this.reaper.endAll(serverPid)),
+      recycle: () => this.supervisor.recycle((serverPid) => this.upkeep.endAll(serverPid)),
       resetCooldown: () => this.supervisor.resetCooldown(),
       relistCatalog: (handle) => this.catalog.relist(handle.rpc, handle.generation),
       idle: () => this.registry.idle(),
@@ -121,16 +120,16 @@ export class CodexEngine implements CodexEnginePort, CodexThreadsAccess {
     const runDeps: CodexRunDeps = {
       server: () => this.server(),
       disposing: () => this.isDisposing,
-      router: this.router,
-      loaded: this.loaded,
+      folderGone: deps.folderGone ?? (() => false), hadMessages: (id) => this.transcripts.hadMessages(id),
+      router,
+      loaded,
       instructions: new DeveloperInstructions(),
       adopted: new AdoptedThreads(deps.guidedThreads ?? new Set<string>()),
       configLayers: this.configLayers,
       appTools: this.appTools,
       account: this.feeds.account,
       catalog: this.catalog,
-      ledger: this.ledger,
-      reaper: this.reaper,
+      ledger, reaper,
       items: this.items,
       activeTurns: this.upkeep.activeTurns,
       children: new KnownChildren(),
@@ -141,7 +140,7 @@ export class CodexEngine implements CodexEnginePort, CodexThreadsAccess {
       registry: this.registry,
       current: () => this.supervisor.current()
     }
-    this.warmer = new ThreadWarmer(runDeps, (threadId) => this.markUnloaded(threadId))
+    this.warmer = new ThreadWarmer(runDeps, (threadId) => this.markUnloaded(threadId), (threadId) => this.upkeep.releaseThread(threadId))
     this.runDeps = { ...runDeps, warmed: this.warmer }
     this.phone.boot()
   }
@@ -159,7 +158,7 @@ export class CodexEngine implements CodexEnginePort, CodexThreadsAccess {
   public dispose(): Promise<void> | undefined {
     this.isDisposing = true
     this.phone.dispose()
-    return this.supervisor.dispose((serverPid) => this.reaper.endAll(serverPid))
+    return this.supervisor.dispose((serverPid) => this.upkeep.endAll(serverPid))
   }
 
   public auth(recheck?: EngineRecheck): Promise<EngineAuth> { return this.feeds.auth.check(recheck) }
@@ -209,6 +208,8 @@ export class CodexEngine implements CodexEnginePort, CodexThreadsAccess {
   public onForeignTurn(listener: Parameters<CodexEnginePort['onForeignTurn']>[0]): () => void { return this.phone.onForeignTurn(listener) }
   public stopBackgroundCommand(...stop: Parameters<BackgroundCommands['stop']>): ReturnType<BackgroundCommands['stop']> { return this.registry.agents.stop(stop[0], stop[1]) || this.upkeep.background.stop(...stop) }
   public backgroundAgents(sessionId?: string): number { return this.registry.agents.count(sessionId) }
+  public backgroundCommandOutput(sessionId: string, taskId: string): TaskOutputTail | undefined { return this.upkeep.background.output(sessionId, taskId) }
+  public quietCommands(threadId: string): void { this.upkeep.background.quiet(threadId) }
   public endBackgroundAgents(sessionId: string): Promise<void> { return this.registry.agents.stopAll(sessionId) }
   public get signIn(): CodexEnginePort['signIn'] { return this.feeds.signIn }
 

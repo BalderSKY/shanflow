@@ -1,20 +1,19 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { BoardApplyResult, BoardCommand, InAppPlacement, ProjectId } from '@shared/protocol'
+import type { BoardAnswerImage, BoardApplyResult, BoardCommand, InAppPlacement, ProjectId } from '@shared/protocol'
 import { boardDocked, boardOnScreen } from '../dock-visibility'
 import { registerToolSlot } from '../tool-slot'
 import { toolInWindow } from '../tool-scope'
 import type { State } from '../types'
 import { trace } from '../../components/lib/trace'
 import type { PlacementMode } from '../../components/lib/placement/mode'
-import { NO_BOARD_FILTER, type BoardFilter } from '../../components/board/board-filter'
+import { NO_BOARD_FILTER, boardFilterWith, type BoardFilter } from '../../components/board/board-filter'
+import { linkedBoardItem } from '../../components/board/board-act'
 import type { Slice, StoreGet } from './kit'
 
 const log = trace('store')
 const api = window.api
 
 export type BoardOverlay = 'float' | 'full'
-
-export type BoardView = 'board' | 'done'
 
 export interface BoardFormAt {
   readonly x: number
@@ -34,7 +33,6 @@ export interface BoardSurfaceSlice {
   boardAt: BoardOverlay | null
   boardItemOpen: number | null
   boardFilter: BoardFilter
-  boardView: BoardView
   boardForm: BoardForm | null
   boardNotice: string | null
 
@@ -45,10 +43,9 @@ export interface BoardSurfaceSlice {
   openBoardItem(itemNumber: number | null): void
   showBoardItem(itemNumber: number): void
   setBoardFilter(patch: Partial<BoardFilter>): void
-  setBoardView(view: BoardView): void
   setBoardForm(form: BoardForm | null): void
   clearBoardNotice(): void
-  askBoard(command: BoardCommand): Promise<BoardApplyResult | undefined>
+  askBoard(command: BoardCommand, images?: BoardAnswerImage[]): Promise<BoardApplyResult | undefined>
   actOnBoard(command: BoardCommand): Promise<boolean>
 }
 
@@ -79,7 +76,7 @@ function answerOpenRequest(get: StoreGet): void {
   if (request.projectId !== boardProjectId(s)) return
   log('board.open', { itemNumber: request.itemNumber })
   if (!boardOnScreen(s)) s.summonTool('board')
-  if (request.itemNumber !== undefined) get().openBoardItem(request.itemNumber)
+  if (request.itemNumber !== undefined) get().showBoardItem(request.itemNumber)
 }
 
 function loadActiveBoard(get: StoreGet): void {
@@ -88,7 +85,7 @@ function loadActiveBoard(get: StoreGet): void {
   if (projectId && !s.boards[projectId]) void s.loadBoard(projectId)
 }
 
-const FRESH_SURFACE = { boardItemOpen: null, boardFilter: NO_BOARD_FILTER, boardNotice: null, boardView: 'board', boardForm: null } as const
+const FRESH_SURFACE = { boardItemOpen: null, boardFilter: NO_BOARD_FILTER, boardNotice: null, boardForm: null } as const
 
 export const createBoardSurfaceSlice: Slice<BoardSurfaceSlice> = (set, get, store) => {
   let shownProject: ProjectId | null = null
@@ -105,7 +102,6 @@ export const createBoardSurfaceSlice: Slice<BoardSurfaceSlice> = (set, get, stor
     boardAt: null,
     boardItemOpen: null,
     boardFilter: NO_BOARD_FILTER,
-    boardView: 'board',
     boardForm: null,
     boardNotice: null,
 
@@ -136,17 +132,16 @@ export const createBoardSurfaceSlice: Slice<BoardSurfaceSlice> = (set, get, stor
       const projectId = boardProjectId(s)
       if (projectId && toolInWindow(s, 'board')) return void api.openBoardInWindow(projectId, { itemNumber })
       if (!boardOnScreen(s)) s.summonTool('board')
-      s.openBoardItem(itemNumber)
+      set(linkedBoardItem(s.boards[projectId ?? ''], s.boardFilter, itemNumber))
     },
-    openBoardItem: (boardItemOpen) => set({ boardItemOpen, boardNotice: null, ...(boardItemOpen === null ? {} : { boardView: 'board' as const }) }),
-    setBoardFilter: (patch) => set({ boardFilter: { ...get().boardFilter, ...patch } }),
-    setBoardView: (boardView) => set({ boardView }),
+    openBoardItem: (boardItemOpen) => set({ boardItemOpen, boardNotice: null }),
+    setBoardFilter: (patch) => set({ boardFilter: boardFilterWith(get().boardFilter, patch) }),
     setBoardForm: (boardForm) => set({ boardForm }),
     clearBoardNotice: () => set({ boardNotice: null }),
-    askBoard: async (command) => {
+    askBoard: async (command, images) => {
       set({ boardNotice: null })
       const projectId = boardProjectId(get())
-      return projectId ? get().applyBoardCommand(projectId, command) : undefined
+      return projectId ? get().applyBoardCommand(projectId, command, images) : undefined
     },
     actOnBoard: async (command) => {
       const result = await get().askBoard(command)

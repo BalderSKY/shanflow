@@ -1,15 +1,17 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { randomUUID } from 'crypto'
-import { ENGINE_NAME } from '@shared/engines'
+import { capsOf, ENGINE_NAME } from '@shared/engines'
 import { UNAVAILABLE_WHY } from '@shared/nesting'
-import type { ActionCard, AgentEvent, HistoryItem, PermissionMode, Session, WakeTask } from '@shared/protocol'
+import type { ActionCard, AgentEngine, AgentEvent, HistoryItem, PermissionMode, Session, WakeTask } from '@shared/protocol'
 import type { CrossAgentOutcome, CrossAgentRunner, CrossAgentSpec, Ports } from '../../ports'
 import { buildTaskNotification } from '../../transcript'
 import { logger } from '../../platform/logger'
 import type { EngineGate } from '../lineage/engine-gate'
 import { CallCards, CROSS_AGENT_CARDS } from './call-cards'
 import type { WriteTree } from './write-tree'
+import { CROSS_AGENT_TOOL } from '@shared/tool-kind'
 import { agentSpec, EFFORT_LEVEL, writerMode, type AgentAsk } from './agent-spec'
+import { startRefusal, type AskWriter } from './writer-card'
 
 const log = logger('cross-agent')
 
@@ -19,6 +21,7 @@ export interface CrossAgentRequest extends AgentAsk {
 
 export interface CrossAgentHost {
   permissionMode(session: Session): PermissionMode
+  askWriter: AskWriter
   emit(event: AgentEvent): void
   wake(sessionId: string, prompt: string, wake: WakeTask): Promise<void>
   track(sessionId: string, work: Promise<void>): void
@@ -29,6 +32,12 @@ type CrossAgentPorts = Pick<Ports, 'sessionStore' | 'settings' | 'projectStore' 
 interface Live {
   sessionId: string
   abort: AbortController
+}
+
+function accessNote(spec: Pick<CrossAgentSpec, 'writes' | 'cwd'>, engine: AgentEngine): string {
+  if (spec.writes) return `It can edit in ${spec.cwd}.`
+  if (capsOf(engine).keepsReadOnly) return "It reads and searches but can't change files."
+  return "It's told not to change files, but it could still edit in the project, so check for changes when it ends."
 }
 
 export class CrossAgents {
@@ -47,7 +56,7 @@ export class CrossAgents {
     this.calls.note(sessionId, card)
   }
 
-  public async start(sessionId: string, req: CrossAgentRequest): Promise<string> {
+  public async start(sessionId: string, req: CrossAgentRequest, signal?: AbortSignal): Promise<string> {
     const initial = this.ports.sessionStore.getSession(sessionId)
     if (!initial) return 'Error: this session is gone.'
     const requested = this.host.permissionMode(initial)
@@ -61,6 +70,18 @@ export class CrossAgents {
     if (!runner || why) {
       return `Not started: ${ENGINE_NAME[req.engine]} isn't available here (${UNAVAILABLE_WHY[why ?? 'missing']}). Tell the user they can set it up in Settings.`
     }
+    const refused = await startRefusal(this.host.askWriter, session, {
+      tool: CROSS_AGENT_TOOL,
+      input: { ...req },
+      title: req.description,
+      engine: req.engine,
+      worktree: req.worktree,
+      writes: req.writes,
+      mode: writerMode(requested, this.host.permissionMode(session)),
+      signal
+    })
+    if (refused) return refused
+    if (pending.aborted) return 'Not started: stopped.'
     const taskId = cardId ?? `xa-${randomUUID()}`
     const abort = new AbortController()
     this.live.set(taskId, { sessionId, abort })
@@ -100,7 +121,7 @@ export class CrossAgents {
     })
     this.host.emit({ type: 'task.updated', sessionId, taskId: spec.taskId, patch: { isBackgrounded: true } })
     this.host.track(sessionId, this.run(spec, req, runner, tree))
-    const access = spec.writes ? `It can edit in ${spec.cwd}.` : "It reads and searches but can't change files."
+    const access = accessNote(spec, req.engine)
     return `Started "${req.description}" on ${ENGINE_NAME[req.engine]} in the background (task ${spec.taskId}). ${access} Its result reaches you as a task notification when it ends, so don't wait for it or poll.`
   }
 

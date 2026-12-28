@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { SECRET_NAME, redactUrl } from '@shared/redact-url'
 import { parseUrl } from '../local-page'
+import { shownUrl } from '../project-url'
 
 export interface RequestEnd {
   webContentsId?: number
@@ -65,7 +66,7 @@ export class NetworkLog {
     const id = d.webContentsId ?? -1
     if (id < 0) return
     const ring = this.ring(id)
-    ring.rows.push({ id: `r${++ring.next}`, method: d.method, url: redactUrl(d.url), type: d.resourceType, result, headers })
+    ring.rows.push({ id: `r${++ring.next}`, method: d.method, url: redactUrl(shownUrl(d.url)), type: d.resourceType, result, headers })
     if (ring.rows.length > RING_ROWS) ring.rows.shift()
   }
 

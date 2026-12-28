@@ -1,0 +1,173 @@
+[
+  {
+    "name": "langium",
+    "version": "4.2.0",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://langium.org",
+    "text": "scripts/notices/licences/langium.txt"
+  },
+  {
+    "name": "chevrotain",
+    "version": "11.1.2",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "Apache-2.0",
+    "url": "https://chevrotain.io/docs/",
+    "text": "scripts/notices/licences/chevrotain.txt"
+  },
+  {
+    "name": "chevrotain-allstar",
+    "version": "0.3.1",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://github.com/langium/chevrotain-allstar",
+    "text": "scripts/notices/licences/chevrotain-allstar.txt"
+  },
+  {
+    "name": "@chevrotain/gast",
+    "version": "11.1.2",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "Apache-2.0",
+    "url": "git://github.com/Chevrotain/chevrotain",
+    "text": "scripts/notices/licences/chevrotain.txt"
+  },
+  {
+    "name": "@chevrotain/regexp-to-ast",
+    "version": "11.1.2",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "Apache-2.0",
+    "url": "git://github.com/Chevrotain/chevrotain",
+    "text": "scripts/notices/licences/chevrotain.txt"
+  },
+  {
+    "name": "@chevrotain/utils",
+    "version": "11.1.2",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "Apache-2.0",
+    "url": "git://github.com/Chevrotain/chevrotain",
+    "text": "scripts/notices/licences/chevrotain.txt"
+  },
+  {
+    "name": "vscode-jsonrpc",
+    "version": "8.2.0",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://github.com/Microsoft/vscode-languageserver-node",
+    "text": "scripts/notices/licences/vscode-languageserver.txt"
+  },
+  {
+    "name": "vscode-languageserver-protocol",
+    "version": "3.17.5",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://github.com/Microsoft/vscode-languageserver-node",
+    "text": "scripts/notices/licences/vscode-languageserver.txt"
+  },
+  {
+    "name": "vscode-languageserver-types",
+    "version": "3.17.5",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://github.com/Microsoft/vscode-languageserver-node",
+    "text": "scripts/notices/licences/vscode-languageserver.txt"
+  },
+  {
+    "name": "vscode-languageserver-textdocument",
+    "version": "1.0.12",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://github.com/Microsoft/vscode-languageserver-node",
+    "text": "scripts/notices/licences/vscode-languageserver.txt"
+  },
+  {
+    "name": "vscode-uri",
+    "version": "3.1.0",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://github.com/microsoft/vscode-uri#readme",
+    "text": "scripts/notices/licences/vscode-uri.txt"
+  },
+  {
+    "name": "path-browserify",
+    "version": "1.0.1",
+    "inside": "@mermaid-js/parser",
+    "insideVersion": "1.2.0",
+    "licence": "MIT",
+    "url": "https://github.com/browserify/path-browserify",
+    "text": "scripts/notices/licences/path-browserify.txt"
+  },
+  {
+    "name": "heap",
+    "version": "0.2.7",
+    "inside": "cytoscape",
+    "insideVersion": "3.34.0",
+    "licence": "MIT",
+    "url": "https://github.com/qiao/heap.js",
+    "text": "scripts/notices/licences/heap.txt"
+  },
+  {
+    "name": "lodash",
+    "version": "4.18.1",
+    "inside": "cytoscape",
+    "insideVersion": "3.34.0",
+    "licence": "MIT",
+    "url": "https://lodash.com/",
+    "text": "scripts/notices/licences/lodash.txt"
+  },
+  {
+    "name": "llhttp",
+    "version": "9.3.0",
+    "inside": "undici",
+    "insideVersion": "7.28.0",
+    "licence": "MIT",
+    "url": "https://github.com/nodejs/llhttp",
+    "text": "scripts/notices/licences/llhttp.txt"
+  },
+  {
+    "name": "undici/lib/web/fetch",
+    "version": "7.28.0",
+    "inside": "undici",
+    "insideVersion": "7.28.0",
+    "licence": "MIT",
+    "url": "https://github.com/nodejs/undici",
+    "text": "node_modules/undici/lib/web/fetch/LICENSE"
+  },
+  {
+    "name": "winpty",
+    "version": "0.4.4-dev",
+    "inside": "node-pty",
+    "insideVersion": "1.1.0",
+    "licence": "MIT",
+    "url": "https://github.com/rprichard/winpty",
+    "text": "node_modules/node-pty/deps/winpty/LICENSE"
+  },
+  {
+    "name": "koffi/vendor/node-api-headers",
+    "version": "3.5.1",
+    "inside": "koffi",
+    "insideVersion": "3.5.1",
+    "licence": "MIT",
+    "url": "https://github.com/nodejs/node-api-headers",
+    "text": "node_modules/koffi/vendor/node-api-headers/LICENSE"
+  },
+  {
+    "name": "@formatjs/icu-messageformat-parser/unicode-data",
+    "version": "3.5.23",
+    "inside": "@formatjs/icu-messageformat-parser",
+    "insideVersion": "3.5.23",
+    "licence": "Unicode-3.0",
+    "url": "https://www.unicode.org/license.txt",
+    "text": "scripts/notices/licences/unicode.txt"
+  }
+]

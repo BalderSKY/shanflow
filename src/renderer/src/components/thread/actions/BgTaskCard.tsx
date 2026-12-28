@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { ActionCard, SupportedModel } from '@shared/protocol'
-import { CROSS_AGENT_TOOL } from '@shared/tool-kind'
+import { CROSS_AGENT_TOOL, START_WORKFLOW_TOOL } from '@shared/tool-kind'
 import { agentEngine } from '../../../tasks/task-engine'
 import { AgentEngineMark, AgentEngineWords } from '../../engines/AgentEngineMark'
 import { useStore } from '../../../store'
@@ -9,7 +9,7 @@ import type { TaskKind } from '../../../tasks/task-kind'
 import { taskEndState, type TaskEndState } from '../../../tasks/task-status'
 import type { ActionItem } from '../units'
 import type { SessionTask } from '../../../store'
-import { fmtDuration } from '../../lib/format'
+import { formatDuration } from '../../lib/format'
 import { Eye, OkTick, ToolMark, XMark } from '../../icons'
 import { FactDot, Facts } from '../../lib/FactDot'
 import type { MessageKey } from '@shared/i18n'
@@ -32,13 +32,13 @@ export function BgTaskCard({
   const { card } = item
   const monitor = kind === 'monitor'
   const name = card.subtitle || t('thread.subAgent')
-  const state = cardState(card, task)
+  const state = cardState(item, task)
   const running = state === 'running'
   const models = useStore((s) => s.supportedModels)
   const species = ranOn(card, task, models) ?? speciesLabel(kind, task, card)
   const engine = agentEngine(task, card.tool, card.agentType)
   return (
-    <button type="button" className={`bgtask ${state}`} onClick={onOpen}>
+    <button type="button" className={`bgtask ${state}`} disabled={state === 'refused'} onClick={onOpen}>
       <span className="badge">{monitor ? <Eye /> : <ToolMark kind="task" />}</span>
       <span className="what">
         <span className="hdr">
@@ -60,7 +60,7 @@ export function BgTaskCard({
         <span className="go">
           {state === 'done' && <OkTick />}
           {state === 'fail' && <XMark />}
-          <span className="state">{STATE_WORD[state] && t(STATE_WORD[state])}</span>
+          {STATE_WORD[state] && <span className="state">{t(STATE_WORD[state])}</span>}
         </span>
       )}
     </button>
@@ -88,21 +88,30 @@ function speciesLabel(kind: TaskKind, task: SessionTask | undefined, card: Actio
   }
 }
 
-type CardState = 'running' | 'done' | 'fail' | 'stopped'
+type CardState = 'running' | 'done' | 'fail' | 'stopped' | 'refused'
 
 const STATE_WORD: Record<CardState, MessageKey | ''> = {
   running: '',
   done: 'thread.bgCard.done',
   fail: 'thread.bgCard.error',
-  stopped: 'thread.bgCard.stopped'
+  stopped: 'thread.bgCard.stopped',
+  refused: ''
 }
 
 const END_STATE: Record<TaskEndState, CardState> = { live: 'running', done: 'done', failed: 'fail', stopped: 'stopped' }
 
-function cardState({ status, resultLabel }: ActionCard, task: SessionTask | undefined): CardState {
+function refusedStart({ card, output }: ActionItem): boolean {
+  if (card.tool !== CROSS_AGENT_TOOL && card.tool !== START_WORKFLOW_TOOL) return false
+  const reply = output.split('\n\nResult:\n').at(-1)!
+  return reply !== '' && !/^Started /m.test(reply)
+}
+
+function cardState(item: ActionItem, task: SessionTask | undefined): CardState {
+  const { status, resultLabel } = item.card
   if (task) return END_STATE[taskEndState(task)]
   if (status === 'error') return resultLabel === 'interrupted' ? 'stopped' : 'fail'
-  return status === 'running' ? 'running' : 'done'
+  if (status === 'running') return 'running'
+  return refusedStart(item) ? 'refused' : 'done'
 }
 
 function verbLine(
@@ -115,6 +124,7 @@ function verbLine(
   const t = getT()
   if (state === 'fail') return task?.summary || task?.error || t('thread.bgCard.failLine')
   if (state === 'stopped') return t('thread.notice.stopped')
+  if (state === 'refused') return t('thread.start.notStarted')
   const dur = taskDuration(task)
   if (task?.summary) return dur ? `${task.summary} · ${dur}` : task.summary
   return t(monitor ? 'thread.bgCard.watchEnded' : 'thread.bgCard.doneLine')
@@ -125,12 +135,11 @@ function idleLine(monitor: boolean, task: SessionTask | undefined): string {
   return task?.isBackgrounded ? '' : getT()('thread.action.working')
 }
 
-function taskDuration(task: SessionTask | undefined): string | null {
+function taskDuration(task: SessionTask | undefined): string | undefined {
   const wall =
     task?.endTime !== undefined && task.startedAt !== undefined
       ? task.endTime - task.startedAt - (task.totalPausedMs ?? 0)
       : undefined
   const ms = task?.usage?.durationMs ?? wall
-  if (!ms || ms < 1000) return null
-  return fmtDuration(Math.round(ms / 1000))
+  return ms && ms >= 1000 ? formatDuration(ms) : undefined
 }

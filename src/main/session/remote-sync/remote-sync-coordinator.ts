@@ -256,8 +256,10 @@ export class RemoteSyncCoordinator implements BridgeInboundSink {
     this.clearTimer(sessionId)
     void this.ports.remoteBridge?.detach(sessionId).catch(() => undefined)
     if (reason === 'creds-invalid') clearLink(this.ports.sessionStore, sessionId)
-    const lostLink = reason === 'creds-invalid' || this.registry.get(sessionId)?.lostLink === true
-    this.registry.set(sessionId, { state: 'error', reason, ...(lostLink ? { lostLink } : {}) })
+    const prior = this.registry.get(sessionId)
+    const lostLink = reason === 'creds-invalid' || prior?.lostLink === true
+    const wasShared = reason === 'login-expired' && prior?.state === 'reconnecting'
+    this.registry.set(sessionId, { state: 'error', reason, ...(lostLink ? { lostLink } : {}), ...(wasShared ? { wasShared } : {}) })
     this.emitStatus(sessionId)
   }
 
@@ -290,6 +292,7 @@ export class RemoteSyncCoordinator implements BridgeInboundSink {
       state: entry?.state ?? 'off',
       ...(entry?.reason !== undefined ? { reason: entry.reason } : {}),
       ...(entry?.state === 'connected' && entry.view !== undefined ? { view: entry.view } : {}),
+      ...(entry?.wasShared ? { wasShared: true } : {}),
       ...(url !== undefined ? { url } : {})
     }
   }

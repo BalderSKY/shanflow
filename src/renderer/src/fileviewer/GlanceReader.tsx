@@ -9,7 +9,7 @@ import type { InWindowPlacement, PlacementMode } from '../components/lib/placeme
 import { isComposing, isEditableTarget } from '../components/lib/keyboard'
 import { trace } from '../components/lib/trace'
 import { typeToFind, useFileReader } from './useFileReader'
-import { Breadcrumb, ReaderBody, ReaderFaces } from './ReaderParts'
+import { Breadcrumb, ReaderBody, ReaderFaces, showsRendered } from './ReaderParts'
 import { QuickHead } from './QuickHead'
 import { DiagramDownload, ImageTools } from './ImageTools'
 import { useImageZoom } from './useImageZoom'
@@ -23,7 +23,9 @@ const log = trace('fileviewer')
 
 interface FrameProps {
   path: string
+  onOpenFiles?: ((rendered?: boolean) => void) | undefined
   onOpenWindow: () => void
+  onBrowse?: ((path: string) => void) | undefined
   placement?: InWindowPlacement | undefined
   onPlacement?: ((m: PlacementMode) => void) | undefined
   lead?: ReactNode
@@ -39,22 +41,27 @@ const WALK_KEYS: Record<string, 1 | -1> = { ArrowLeft: -1, ArrowRight: 1 }
 export function GlanceReader({
   line,
   inline,
+  opened,
   diff,
   ...frame
 }: FrameProps & {
   line?: number | undefined
   inline?: InlineDoc | undefined
+  opened?: { rendered?: boolean | undefined } | undefined
   diff?: DiffLine[] | undefined
 }): React.JSX.Element {
-  return diff ? <DiffGlance diff={diff} {...frame} /> : <FileGlance line={line} inline={inline} {...frame} />
+  return diff ? <DiffGlance diff={diff} {...frame} /> : <FileGlance line={line} inline={inline} opened={opened} {...frame} />
 }
 
 function FileGlance({
   line,
   inline,
+  opened,
+  onOpenFiles,
+  onBrowse,
   ...frame
-}: FrameProps & { line: number | undefined; inline: InlineDoc | undefined }): React.JSX.Element {
-  const reader = useFileReader(frame.path, line, inline)
+}: FrameProps & { line: number | undefined; inline: InlineDoc | undefined; opened: { rendered?: boolean | undefined } | undefined }): React.JSX.Element {
+  const reader = useFileReader(frame.path, line, inline, opened)
   const wide = !!useListStop()?.wide
   const image = useImageZoom(reader.bodyRef, inline?.id ?? frame.path)
   const quick = !frame.onPlacement
@@ -72,11 +79,12 @@ function FileGlance({
   return (
     <GlanceFrame
       {...frame}
+      onOpenFiles={onOpenFiles && (() => onOpenFiles(reader.rk ? showsRendered(reader) : undefined))}
       actions={quick ? quickActions : <ReaderFaces reader={reader} rule={wide} />}
       keys={content?.kind === 'image' ? image.key : reader.canFind ? (e) => findOnType(e, reader.find) : undefined}
       copyText={text === undefined ? undefined : () => text}
       copyPath={inline ? undefined : frame.path}
-      body={<ReaderBody reader={reader} image={image} imageTools={!quick} onOpenWindow={frame.onOpenWindow} />}
+      body={<ReaderBody reader={reader} image={image} imageTools={!quick} onBrowse={onBrowse} />}
     />
   )
 }
@@ -105,6 +113,7 @@ function DiffGlance({ diff, ...frame }: FrameProps & { diff: DiffLine[] }): Reac
 
 function GlanceFrame({
   path,
+  onOpenFiles,
   onOpenWindow,
   placement,
   onPlacement,
@@ -131,7 +140,8 @@ function GlanceFrame({
   const title = heading ?? <Breadcrumb path={path} />
   const promote = (): void => {
     log('glance-promote', { path })
-    onOpenWindow()
+    if (onOpenFiles) onOpenFiles()
+    else onOpenWindow()
   }
   const frameRef = useRef<HTMLDivElement>(null)
   useOverlayFocus(frameRef, placement === 'popover')
@@ -152,7 +162,7 @@ function GlanceFrame({
 
   if (!onPlacement) {
     const head = (
-      <QuickHead title={title} actions={actions} copyText={copyText} copyPath={copyPath} onOpenWindow={promote} onClose={onClose} />
+      <QuickHead title={title} actions={actions} copyText={copyText} copyPath={copyPath} toFiles={!!onOpenFiles} onOpen={promote} onClose={onClose} />
     )
     return (
       <div className="glance-frame" ref={frameRef} onKeyDown={onFrameKey}>

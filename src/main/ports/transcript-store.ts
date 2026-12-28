@@ -26,7 +26,12 @@ export interface HistoryReadOpts {
   tail?: boolean
 }
 
-export interface TranscriptStore {
+interface ConversationPresence {
+  transcriptExists(projectPath: string, agentSessionId: string): boolean
+  conversationGone?(projectPath: string, agentSessionId: string): boolean
+}
+
+export interface TranscriptStore extends ConversationPresence {
   discoverSessions(projectPath: string): DiscoveredSession[]
   getHistory(projectPath: string, agentSessionId: string, opts?: HistoryReadOpts): Awaitable<HistoryPage>
   getWorkflowAgentHistory(projectPath: string, ownerAgentSessionId: string, agentId: string): HistoryItem[]
@@ -35,7 +40,6 @@ export interface TranscriptStore {
   latestUsage(projectPath: string, agentSessionId: string): Awaitable<UsageSnapshot | null>
   repairTranscript(projectPath: string, agentSessionId: string): number
   moveTranscript(fromPath: string, toPath: string, agentSessionId: string): boolean
-  transcriptExists(projectPath: string, agentSessionId: string): boolean
   deleteTranscript(projectPath: string, agentSessionId: string): Awaitable<boolean>
   renameAgentSession(agentSessionId: string, title: string, projectPath: string): Promise<void>
   replayFrames(projectPath: string, agentSessionId: string): ReadonlyArray<unknown>

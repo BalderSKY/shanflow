@@ -23,7 +23,7 @@ export async function lendSession(pool: LendingPool, sessionId: string, cid: str
     held.holds--
     if (!held.holds && !held.running && pool.current(sessionId) === held) pool.idle(sessionId)
   }
-  if (held.conn.caps.sessionCapabilities?.fork && !held.meta.pendingCarry) return { session: held, release }
+  if (held.conn.caps.sessionCapabilities?.fork && !held.meta.pendingCarry && !held.meta.renewed) return { session: held, release }
   release()
   return undefined
 }

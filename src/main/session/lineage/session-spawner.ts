@@ -13,7 +13,8 @@ import type {
   StartSetup
 } from '@shared/protocol'
 import { sessionRoot } from '@shared/protocol'
-import { ENGINE_NAME, modelEngine, planAllowed, sessionEngine } from '@shared/engines'
+import { ENGINE_NAME, modelEngine, sessionEngine } from '@shared/engines'
+import { runMode } from '@shared/modes'
 import { MAX_RUNNING_CHILDREN, accessWord, noWorktreeNote, startResultText, startTitle, unavailableNote, worktreeNote, type StartResultLine } from '@shared/nesting'
 import { stripWtPrefix } from '@shared/worktree-names'
 import type { Ports } from '../../ports'
@@ -108,7 +109,7 @@ export class SessionSpawner implements SessionStarts {
     const setup = enforce(proposal, answer.setup ?? proposal.plan)
     try {
       const child = await this.startChild(parent, proposal, setup)
-      return { verb: 'started', title, childId: child.id, engine: setup.engine, access: accessWord(proposal.kind, setup.mode), folder: setup.folder }
+      return { verb: 'started', title, childId: child.id, engine: setup.engine, access: accessWord(proposal.kind, setup.mode, setup.engine), folder: setup.folder }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       slog.warn(`[${parent.id.slice(0, 8)}] start failed: ${message}`, title)
@@ -152,7 +153,7 @@ export class SessionSpawner implements SessionStarts {
 function enforce(proposal: StartProposal, setup: StartSetup): StartSetup {
   const review = proposal.kind === 'review'
   const folder = review || !proposal.worktreeBranch ? 'here' : setup.folder
-  const mode = review || (setup.mode === 'plan' && !planAllowed(setup.engine)) ? 'default' : setup.mode
+  const mode = review ? 'default' : runMode(setup.engine, setup.mode)
   const model = setup.model && modelEngine(setup.model) === setup.engine ? setup.model : undefined
   return { engine: setup.engine, folder, mode, ...(model ? { model } : {}), ...(setup.effort ? { effort: setup.effort } : {}) }
 }

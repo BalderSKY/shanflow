@@ -2,8 +2,9 @@
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, dirname, join, resolve } from 'node:path'
+import { dirname, join, posix, resolve, win32 } from 'node:path'
 import { logger } from '../platform/logger'
+import { movedShellEnv } from '../platform/moved-shell'
 import { CodexUnavailableError } from './errors'
 import { oursOrTheirs, type OwnCodexPaths } from './own-binary'
 import type { CodexLaunchSpec } from './server/supervisor'
@@ -49,6 +50,7 @@ export interface LaunchOverrides {
   extraArgs?: string[] | undefined
   baseEnv?: NodeJS.ProcessEnv | undefined
   env?: Record<string, string> | undefined
+  loginEnv?: (() => Promise<NodeJS.ProcessEnv>) | undefined
   versionPolicy?: VersionPolicy | undefined
   idle?: IdleDelays | undefined
 }
@@ -67,6 +69,10 @@ export const OWN_ORIGINATORS: ReadonlySet<string> = new Set([CODEX_CLIENT_NAME, 
 export const codexClientName = (dev: boolean): string => (dev ? CODEX_DEV_CLIENT_NAME : CODEX_CLIENT_NAME)
 
 const SERVER_ARGS = ['app-server', '-c', 'analytics.enabled=false']
+const REMOTE_SWITCHES_OFF = ['-c', 'features.statsig_gates=false']
+const REMOTE_SWITCHES_FROM = '0.177.3'
+const NO_LOGIN_SHELLS = ['-c', 'allow_login_shell=false']
+const CODEX_OWN_SETTING = /^(?:CODEX|OPENAI)_/
 const ORIGINATOR_ENV = 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE'
 const APP_BUNDLE_CLI = 'Contents/Resources/codex-cli/bin/codex'
 const CODEX_APP_CLI = `Codex.app/${APP_BUNDLE_CLI}`
@@ -97,7 +103,16 @@ export async function resolveCodexBinary(
   return discoverBinary(policy, resolved, own.copies ?? [])
 }
 
-export async function resolveLaunchSpec(overrides: LaunchOverrides = {}): Promise<CodexLaunchSpec> {
+async function withoutMovingShells(given: LaunchOverrides): Promise<LaunchOverrides> {
+  const moved = given.loginEnv && movedShellEnv(await given.loginEnv())
+  if (!moved) return given
+  log.info('the login profile changes folder: Codex runs commands without login shells')
+  const forCommands = Object.fromEntries(Object.entries(moved).filter(([key]) => !CODEX_OWN_SETTING.test(key)))
+  return { ...given, baseEnv: { ...(given.baseEnv ?? process.env), ...forCommands }, extraArgs: [...NO_LOGIN_SHELLS, ...(given.extraArgs ?? [])] }
+}
+
+export async function resolveLaunchSpec(given: LaunchOverrides = {}): Promise<CodexLaunchSpec> {
+  const overrides = await withoutMovingShells(given)
   const policy = launchVersionPolicy(overrides)
   const deps = launchResolveDeps(overrides)
   const binary = overrides.binary
@@ -114,14 +129,16 @@ function launchResolveDeps(overrides: LaunchOverrides): ResolveDeps {
 export function buildLaunchSpec(binary: CodexBinary, overrides: LaunchOverrides = {}): CodexLaunchSpec {
   const base = codexSpawnEnv(overrides.baseEnv ?? process.env, binary)
   const env: Record<string, string> = { ...base, [ORIGINATOR_ENV]: CODEX_CLIENT_NAME, ...overrides.env }
-  const args = [...SERVER_ARGS, ...(overrides.extraArgs ?? [])]
+  const switchesOff = compareVersions(binary.version, REMOTE_SWITCHES_FROM) >= 0 ? REMOTE_SWITCHES_OFF : []
+  const args = [...SERVER_ARGS, ...switchesOff, ...(overrides.extraArgs ?? [])]
   return { binary: binary.path, args, env, cwd: env.HOME ?? homedir(), source: binary.source, version: binary.version }
 }
 
-export function codexSpawnEnv(base: NodeJS.ProcessEnv, binary: CodexBinary): Record<string, string> {
+export function codexSpawnEnv(base: NodeJS.ProcessEnv, binary: CodexBinary, platform = process.platform): Record<string, string> {
   const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(base)) if (value !== undefined && !isScrubbedKey(key)) env[key] = value
-  env.PATH = spawnPath(env.PATH, binary.pathDir)
+  const nameOf = (key: string): string => (platform === 'win32' && key.toUpperCase() === 'PATH' ? 'PATH' : key)
+  for (const [key, value] of Object.entries(base)) if (value !== undefined && !isScrubbedKey(key)) env[nameOf(key)] = value
+  env.PATH = spawnPath(env.PATH, binary.pathDir, platform)
   env.HOME = base.HOME || homedir()
   return env
 }
@@ -249,8 +266,9 @@ function isScrubbedKey(key: string): boolean {
   return key === '__CFBundleIdentifier' || SCRUBBED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))
 }
 
-function spawnPath(current: string | undefined, pathDir: string | undefined): string {
+function spawnPath(current: string | undefined, pathDir: string | undefined, platform: NodeJS.Platform): string {
+  const { delimiter } = platform === 'win32' ? win32 : posix
   const dirs = (current ?? '').split(delimiter).filter((d) => d && d !== pathDir)
-  const floor = process.platform === 'win32' ? [] : PATH_FLOOR.filter((d) => !dirs.includes(d))
+  const floor = platform === 'win32' ? [] : PATH_FLOOR.filter((d) => !dirs.includes(d))
   return [...(pathDir ? [pathDir] : []), ...dirs, ...floor].join(delimiter)
 }

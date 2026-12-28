@@ -24,7 +24,8 @@ export const USAGE_DIMENSIONS = {
     'settings',
     'palette',
     'search',
-    'board'
+    'board',
+    'session-map'
   ],
   placement: ['docked', 'float', 'full', 'window'],
   fork: ['same-engine', 'other-engine', 'compaction'],
@@ -51,6 +52,7 @@ export const USAGE_DIMENSIONS = {
     'superseded',
     'jwt-expired',
     'creds-untrusted',
+    'login-expired',
     'creds-stale-login',
     'creds-invalid',
     'not-entitled',

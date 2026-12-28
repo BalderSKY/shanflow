@@ -11,6 +11,7 @@ import type {
   FamilyRelation,
   FileChange,
   GateCancelReason,
+  IgnoredSetting,
   IdentifiedNote,
   InboundDelivery,
   McpElicitation,
@@ -19,6 +20,7 @@ import type {
   NestRecord,
   PermissionAutoDenial,
   PermissionDecision,
+  PermissionMode,
   PermissionRequest,
   PlanRecord,
   PlanStep,
@@ -47,6 +49,7 @@ export type ThreadNotice =
   | { kind: 'compact-failed'; error?: string | undefined }
   | { kind: 'compact-skipped' }
   | { kind: 'send-failed'; message: string }
+  | { kind: 'settings-ignored'; settings: IgnoredSetting[] }
 
 export type ThreadItem =
   | {
@@ -60,6 +63,7 @@ export type ThreadItem =
       images?: string[] | undefined
       attachedFiles?: string[] | undefined
       pastedSizes?: Record<string, number> | undefined
+      pastedPaths?: Record<string, string> | undefined
       terminalOutput?: TerminalOutputPart[] | undefined
       pageNotes?: SentPageNote[] | undefined
       at?: number | undefined
@@ -67,11 +71,13 @@ export type ThreadItem =
       failed?: boolean | undefined
       steeredIn?: boolean | undefined
       checkpointUuid?: string | undefined
+      forgotten?: true | undefined
       promptId?: string | undefined
       doc?: ComposerDoc | undefined
       nest?: UserNest | undefined
       board?: BoardReviewNote | undefined
       answer?: QuestionAnswer | undefined
+      commandsUnasked?: PermissionMode | undefined
     }
   | {
       id: string
@@ -127,6 +133,7 @@ export type ThreadItem =
       parentId?: string | undefined
       tokens?: number | undefined
       streaming?: true | undefined
+      endedAt?: number | undefined
     }
   | {
       id: string
@@ -177,6 +184,7 @@ export type ThreadItem =
       id: string
       role: 'confirm'
       requestId: string
+      targetId: string
       targetTitle: string
       projectId: ProjectId
       projectName: string

@@ -5,6 +5,7 @@ import type { Ports } from '../ports'
 import { logger } from '../platform/logger'
 import { ForkRefused } from './fork-failure'
 import { requireSession } from './session-lookup'
+import { nothingToFork } from './gone-conversation'
 import type { WorktreeCoordinator } from './worktree-coordinator'
 
 const flog = logger('worktree')
@@ -18,13 +19,14 @@ export interface WorktreeForkHost {
 
 export class WorktreeFork {
   public constructor(
-    private readonly ports: Pick<Ports, 'sessionStore' | 'worktreeMetaStore'>,
+    private readonly ports: Pick<Ports, 'sessionStore' | 'transcripts' | 'worktreeMetaStore'>,
     private readonly host: WorktreeForkHost
   ) {}
 
   public async fork(sessionId: string, name: string, pick: WorktreeForkPick = {}): Promise<MoveToWorktreeResult> {
     const source = requireSession(this.ports, sessionId)
     if (this.host.engine.isRunning(sessionId)) return { ok: false, reason: 'busy' }
+    if (await nothingToFork(this.ports, source)) return { ok: false, reason: 'nothing' }
     const { projectId, projectPath } = source
     const made = await this.host.worktrees.createForProject(projectId, name, undefined, { from: sessionRoot(source), by: 'copy' })
     if (!made.ok) return made

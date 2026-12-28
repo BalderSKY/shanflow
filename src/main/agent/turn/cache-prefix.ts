@@ -10,7 +10,9 @@ import { CLAUDE_FILE_EDIT_GUIDANCE } from '../../prompts/file-edit-guidance'
 import { NEXT_STEP_GUIDANCE } from '../../prompts/next-step-guidance'
 import { CLAUDE_PLAN_GUIDANCE } from '../../prompts/plan-guidance'
 import { CLAUDE_BOARD_GUIDANCE } from '../../prompts/board-guidance'
-import { BOARD_SERVER, BROWSER_SERVER, CHROME_EXT_SERVER, COMPUTER_SERVER, DIAGRAM_SERVER, MESSAGE_BUS_SERVER, TERMINAL_SERVER } from '../../app-mcp-names'
+import { CLAUDE_SESSION_MAP_GUIDANCE } from '../../prompts/session-map-guidance'
+import { CLAUDE_REVIEW_GUIDANCE } from '../../prompts/claude-review'
+import { BOARD_SERVER, BROWSER_SERVER, CHROME_EXT_SERVER, COMPUTER_SERVER, DIAGRAM_SERVER, MESSAGE_BUS_SERVER, SESSION_MAP_SERVER, TERMINAL_SERVER } from '../../app-mcp-names'
 import { resolveClaudeBinary } from '../env'
 import type { createMessageBus } from '../message-bus'
 
@@ -37,11 +39,13 @@ export interface CachePrefixInputs {
   computer?: McpSdkServerConfigWithInstance | undefined
   chromeExt?: McpSdkServerConfigWithInstance | undefined
   board?: McpSdkServerConfigWithInstance | undefined
+  sessionMap?: McpSdkServerConfigWithInstance | undefined
   disallowedTools?: string[] | undefined
   skills?: string[] | undefined
   chrome?: boolean | undefined
   nextStepsOff?: boolean | undefined
   forkedFolderNote?: string | undefined
+  review?: boolean | undefined
 }
 
 export const APP_PROMPT_APPEND =
@@ -66,6 +70,8 @@ function promptAppend(inputs: CachePrefixInputs): string {
     ...(inputs.chrome ? [CLAUDE_CHROME_GUIDANCE] : []),
     ...(inputs.chromeExt ? [CLAUDE_OWN_BROWSER_GUIDANCE] : []),
     ...(inputs.board ? [CLAUDE_BOARD_GUIDANCE] : []),
+    ...(inputs.sessionMap ? [CLAUDE_SESSION_MAP_GUIDANCE] : []),
+    ...(inputs.review ? [CLAUDE_REVIEW_GUIDANCE] : []),
     ...(inputs.forkedFolderNote ? [inputs.forkedFolderNote] : [])
   ].join('\n\n')
 }
@@ -87,7 +93,8 @@ export function cachePrefixOptions(inputs: CachePrefixInputs): CachePrefixOption
       ...(inputs.terminal ? { [TERMINAL_SERVER]: inputs.terminal } : {}),
       ...(inputs.computer ? { [COMPUTER_SERVER]: inputs.computer } : {}),
       ...(inputs.chromeExt ? { [CHROME_EXT_SERVER]: inputs.chromeExt } : {}),
-      ...(inputs.board ? { [BOARD_SERVER]: inputs.board } : {})
+      ...(inputs.board ? { [BOARD_SERVER]: inputs.board } : {}),
+      ...(inputs.sessionMap ? { [SESSION_MAP_SERVER]: inputs.sessionMap } : {})
     },
     pathToClaudeCodeExecutable: resolveClaudeBinary(),
     tools: SESSION_TOOLS,

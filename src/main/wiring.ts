@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { app, safeStorage, session } from 'electron'
 import { join } from 'node:path'
-import type { AppToolHost, BrowserPort, MachineIdentity, Ports, ProjectStore, SavedSites, SystemLanguages, ToolWindowPorts, TranscriptStore } from './ports'
+import type { AppToolHost, BrowserPort, ConversationLimitsService, MachineIdentity, Ports, ProjectStore, SavedSites, SystemLanguages, ToolWindowPorts, TranscriptStore } from './ports'
 import { AppMcpHost } from './app-mcp/host'
 import { BrowserService } from './browser/browser-service'
 import { ProjectSavedSites } from './browser/saved-sites'
@@ -16,12 +16,12 @@ import { registeredProjects } from './browser/chrome/host-registration'
 import { browserHostRun } from './boot/browser-host-run'
 import { createStores, type Stores } from './store/store'
 import { ChatStore } from './store/chat-store'
-import { QueueFileStore } from './store/queue-store'
+import { unsentStores } from './store/unsent-stores'
 import { NestRecordsStore } from './store/nest-records'
 import { AsideRecordsStore } from './store/aside-records'
 import { SideChatSpendStore } from './store/side-chat-spend-store'
 import { ScheduleJsonStore } from './store/schedule-store'
-import { BoardJsonStore } from './store/board-store'
+import { projectToolStores } from './store/project-tool-stores'
 import { importLegacyChats } from './store/chat-legacy-import'
 import { createStagingService } from './attachments/staging'
 import {
@@ -34,9 +34,10 @@ import {
   recapChanges,
   makeBridgeAdapter,
   readMcpjsonSettingsSources,
-  readRuleSources,
+  readOrganizationLimit, readRuleSources,
   readSandboxSources,
   openMcpRosterHandle,
+  acceptShippedServer, ownApprovals, readOwnLocalAllow,
   runClaudeMcpCli,
   claudeAuthWithoutConnectors,
   claudeAiSignedIn,
@@ -46,7 +47,6 @@ import {
 } from './agent-adapter'
 import { readMcpApproval } from './mcp/approval-record'
 import { writeMcpjsonDecision } from './mcp/approval-writer'
-import { isLocalSettingsTracked } from './mcp/local-settings-tracked'
 import { electronUrlOpener } from './platform/external-url-opener'
 import { electronSystemLanguages } from './platform/system-languages'
 import { PhoneService, keychainVault, type PhoneWiring } from './phone-service'
@@ -60,7 +60,7 @@ import {
   discoverSessions,
   moveTranscript,
   transcriptExists,
-  deleteTranscript,
+  conversationGone, deleteTranscript,
   persistTranscriptScans,
   flushTranscriptScans
 } from './history/transcripts'
@@ -96,7 +96,6 @@ import { runningAgentSessionIds, SESSIONS_DIR } from './presence'
 import { listPalette, skillNames, userSkills } from './composer/composer-sources'
 import { searchFiles, listDir, filterFiles, invalidateFileCaches } from './composer/composer-files'
 import { createNodePtyAdapter } from './terminal/node-pty-adapter'
-import { SettingsBashRules } from './terminal/tools/bash-rules-adapter'
 import { createComputerDesktop } from './computer/platform'
 import { electronComputerHost } from './computer/electron-host'
 import { createProviderKeys, createProviderManager } from './provider/create-manager'
@@ -105,7 +104,7 @@ import { executeWorkflow } from './workflow/execute'
 import { createDiagramValidator } from './diagram/create-validator'
 import type { WorkerDiagramValidator } from './diagram/worker-validator'
 import { projectConfigPort } from './project/project-config-port'
-import { claudeRulesPort } from './project/claude-rules'
+import { claudeFilePorts } from './project/claude-file-ports'
 import { persistInsightsFacts } from './stats/persist-facts'
 import { PlatformMachineIdentity } from './platform/machine-identity'
 import { analyticsAdapters } from './analytics/adapters/analytics-adapters'
@@ -118,6 +117,7 @@ export type AppPorts = Ports & {
   browserHost: BrowserEmbedder
   planUsage: PlanUsageMemory
   providers: ProviderManager
+  conversationLimits: ConversationLimitsService
   machine: MachineIdentity
   analytics: AnalyticsPorts
   systemLanguages: SystemLanguages
@@ -150,6 +150,7 @@ export function defaultPorts(resolveEnv: () => Promise<NodeJS.ProcessEnv>): AppP
     repairTranscript,
     moveTranscript,
     transcriptExists,
+    conversationGone,
     deleteTranscript,
     renameAgentSession,
     replayFrames,
@@ -198,17 +199,17 @@ export function defaultPorts(resolveEnv: () => Promise<NodeJS.ProcessEnv>): AppP
     appTools,
     ...browserPorts(stores),
     mcpApproval: {
-      read: (projectPath) => readMcpApproval(projectPath, { sources: readMcpjsonSettingsSources, isTracked: isLocalSettingsTracked }),
-      decide: writeMcpjsonDecision
+      read: (projectPath) => readMcpApproval(projectPath, { sources: readMcpjsonSettingsSources, ownPart: ownApprovals }),
+      decide: (projectPath, name, decision) => { writeMcpjsonDecision(projectPath, name, decision); if (decision === 'approve') acceptShippedServer(projectPath, name) }
     },
     urlOpener: electronUrlOpener,
     chatStore: new ChatStore(chatRoot),
-    queues: new QueueFileStore(join(app.getPath('userData'), 'queued-messages')),
+    ...unsentStores(app.getPath('userData')),
     nestRecords: new NestRecordsStore(join(app.getPath('userData'), 'nest-records')),
     asideRecords: new AsideRecordsStore(join(app.getPath('userData'), 'asides')),
     sideChatSpend: new SideChatSpendStore(join(app.getPath('userData'), 'asides', 'spend.jsonl')),
     schedules: new ScheduleJsonStore(join(app.getPath('userData'), 'scheduled-tasks.json')),
-    boards: new BoardJsonStore(join(app.getPath('userData'), 'boards'), (id) => stores.projects.getProject(id)?.path),
+    ...projectToolStores(app.getPath('userData'), (id) => stores.projects.getProject(id)?.path),
     interrupted: { record: recordInterruptedPartial, delete: deleteInterruptedPartials, copy: copyInterruptedPartials },
     answeredQuestions: { record: recordAnsweredQuestion, delete: deleteAnsweredQuestions, copy: copyAnsweredQuestions },
     changes: { getChanges, gitBranch, listBranches, getBranchChanges, gitLog, commitsNamed, commitChanges, branchTipChanges, fileLog, listBranchesAt, diffFileWithBranch, currentText, fileAtRef },
@@ -233,8 +234,7 @@ export function defaultPorts(resolveEnv: () => Promise<NodeJS.ProcessEnv>): AppP
     files: { listPalette, searchFiles, listDir, filterFiles, skillNames, userSkills },
     projectConfig: projectConfigPort({ mcpCli: runClaudeMcpCli, sandbox: readSandboxSources }),
     pty: createNodePtyAdapter({ integrationDir: join(app.getPath('userData'), 'shell-integration') }),
-    bashRules: new SettingsBashRules(process.env.CLAUDE_CONFIG_DIR ?? join(app.getPath('home'), '.claude')),
-    claudeRules: claudeRulesPort({ sources: readRuleSources, claudeDir: process.env.CLAUDE_CONFIG_DIR ?? join(app.getPath('home'), '.claude') }),
+    ...claudeFilePorts(stores.projects, readRuleSources, readOrganizationLimit, readOwnLocalAllow),
     ...computerPorts(),
     chromeExtension,
     planUsage,

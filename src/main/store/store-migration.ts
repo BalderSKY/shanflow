@@ -200,7 +200,8 @@ function migrateNewSessionDefaults(data: StoreShape): boolean {
   if (s.schemaVersion === undefined || s.schemaVersion >= SETTINGS_SCHEMA_VERSION) return false
   if (s.schemaVersion < 2 && s.thinking === 'high') s.thinking = 'medium'
   if (s.schemaVersion < 3 && s.autoCompactIdle === false) s.autoCompactIdle = true
-  if (s.model === 'default') s.model = 'opus'
+  if (s.schemaVersion < 4 && s.model === 'default') s.model = 'opus'
+  if (s.schemaVersion < 5 && s.sessionEngineIcons === 'hover') s.sessionEngineIcons = 'always'
   s.schemaVersion = SETTINGS_SCHEMA_VERSION
   return true
 }

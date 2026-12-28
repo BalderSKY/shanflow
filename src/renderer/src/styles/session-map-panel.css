@@ -1,0 +1,345 @@
+/* Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0. */
+.smap-panel {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(352px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-4);
+  outline: none;
+  background: var(--card);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  line-height: var(--lh-ui);
+  cursor: default;
+}
+.smap-panel:focus-visible {
+  box-shadow: var(--shadow-2);
+}
+@container smap (width <= 610px) {
+  .smap-panel {
+    width: calc(100% - 24px);
+    max-height: min(60%, 480px);
+  }
+}
+.smap-phead {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  flex: none;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.smap-phead h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-h4);
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
+}
+.smap-detail {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  scrollbar-width: thin;
+}
+.smap-detail h3 {
+  margin: 16px 0 6px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+
+.smap-mark {
+  flex: none;
+  width: 24px;
+  height: 14px;
+  color: var(--msg);
+}
+.smap-mark.plain {
+  color: var(--text-3);
+}
+
+.smap-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.smap-total strong {
+  font-weight: var(--fw-semibold);
+}
+.smap-total span {
+  color: var(--text-2);
+}
+.smap-share {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  margin: 8px 0 14px;
+  overflow: hidden;
+  border-radius: var(--r-1);
+  background: var(--border);
+}
+.smap-share i {
+  flex: 0 1 0;
+  background: var(--msg);
+}
+.smap-share .back {
+  background: var(--text-3);
+}
+
+.smap-rule {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.smap-share + .smap-rule {
+  padding-top: 0;
+}
+.smap-way {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.smap-way strong {
+  flex: none;
+  font-weight: var(--fw-medium);
+}
+.smap-dir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--fw-medium);
+}
+.smap-dir span {
+  min-width: 0;
+}
+.smap-dir svg {
+  flex: none;
+  color: var(--msg);
+}
+.smap-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  margin-right: -7px;
+}
+.smap-row .btn {
+  color: var(--text-2);
+}
+.smap-row .btn:hover {
+  color: var(--text);
+}
+.smap-words {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  color: var(--text-object);
+  user-select: text;
+}
+.smap-author {
+  width: fit-content;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+.btn.smap-addrule {
+  margin: 2px 0 0 -8px;
+  padding: 0 8px;
+  color: var(--text-2);
+}
+.btn.smap-addrule:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.smap-detail :is(.smap-advice, .smap-quiet p) {
+  margin: 10px 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+.smap-detail .smap-quiet p {
+  margin: 0;
+}
+
+.smap-msgs .pmsg-day {
+  padding: 6px 0 4px;
+}
+.smap-msg {
+  margin: 4px 0 16px;
+  user-select: text;
+}
+.smap-msghead {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: var(--fs-label);
+}
+.smap-from {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--fw-medium);
+}
+.smap-msghead time {
+  flex: none;
+  color: var(--text-3);
+}
+.smap-msg .sent-msg {
+  margin-left: 0;
+  border-left-color: var(--border-strong);
+}
+.smap-msg .sent-title {
+  color: var(--text);
+}
+
+.smap-nested {
+  margin-top: 12px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+.smap-nested summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.smap-nested p {
+  margin: 0;
+  padding: 4px 0 0 12px;
+}
+.smap-boxacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.smap-duty {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  margin-top: 14px;
+  padding: 10px 0;
+  border-block: 1px solid var(--border);
+}
+.smap-duty .nm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--fw-medium);
+}
+.smap-duty.marked .nm svg {
+  color: var(--msg);
+}
+.smap-duty .sub {
+  grid-row: 2;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+.smap-duty .switch {
+  grid-area: 1 / 2 / 3;
+}
+
+.smap-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.smap-pick:hover {
+  background: var(--surface-hover);
+}
+.smap-pick:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.smap-pick .nm {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.smap-pick .num {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+}
+.smap-peers {
+  margin-inline: -8px;
+}
+.smap-peers h3 {
+  margin-inline: 8px;
+}
+.smap-peer > svg:not(.smap-mark) {
+  flex: none;
+  width: 24px;
+  color: var(--text-2);
+}
+
+.smap-form label {
+  display: block;
+  margin: 16px 0 6px;
+  font-weight: var(--fw-medium);
+}
+.smap-form .field {
+  width: 100%;
+}
+.smap-formacts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.rail-menu.smap-picker {
+  width: min(332px, calc(100vw / var(--doc-zoom, 1) - 16px));
+  box-sizing: border-box;
+  padding: 8px;
+}
+.smap-picker > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(440px, calc(70vh / var(--doc-zoom, 1)));
+}
+.smap-picker .filter-field {
+  flex: none;
+  height: var(--ctl-h);
+}
+.smap-picks {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.smap-none {
+  margin: 4px 8px;
+  color: var(--text-2);
+}
+.rail-menu.smap-picker .btn {
+  flex: none;
+  justify-content: center;
+  background: var(--ctl-fill);
+}
+.rail-menu.smap-picker .btn:hover:not(:disabled) {
+  background: var(--ctl-fill-hover);
+}
+.smap-menu {
+  min-width: 220px;
+}

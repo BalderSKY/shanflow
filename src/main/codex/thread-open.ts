@@ -11,15 +11,18 @@ import type { AdoptedThreads } from './adopted-threads'
 import type { DeveloperInstructions } from './developer-instructions'
 import type { ThreadAppTools } from './mcp/thread-app-tools'
 import type { ThreadConfigLayers } from './mcp/thread-config-layers'
-import { classifyRpcError, ImplicitSteerError, type RpcErrorKind } from './errors'
+import { classifyRpcError, FolderGoneError, ImplicitSteerError, type RpcErrorKind } from './errors'
 import type { LoadedThreads } from './loaded-threads'
 import type { CodexModelCatalog } from './models'
 import { compactConfig, compactLimitOf, skillsConfig, threadConfig, turnStartParams, turnTuple, type TurnRequestInput, type WireChoice } from './options'
+import { FoldWatch } from './fold-watch'
 import { skillInputs } from './palette/skill-input'
+import { reviewConfig } from './review-lock'
 import type { RunResult } from './run-hosts'
 import type { RpcConnection } from './server/rpc'
 import type { CodexServerHandle } from './server/supervisor'
 import { openThread, type OpenedThread } from './thread-params'
+import { projectSettingsOff } from './project-trust'
 import { pluginsOn } from './plugins/codex-plugins'
 import { requestTurn, type StartHost } from './turn-request'
 
@@ -30,6 +33,8 @@ export interface PreflightDeps {
 }
 
 export interface OpenerDeps extends PreflightDeps {
+  folderGone(cwd: string): boolean
+  hadMessages(threadId: string): boolean
   loaded: LoadedThreads
   instructions: DeveloperInstructions
   configLayers: ThreadConfigLayers
@@ -49,8 +54,7 @@ export interface FreshWarm {
   events: AgentEvent[]
 }
 
-export type OpenerParams = TurnRequestInput &
-  Pick<StartTurnParams, 'sessionId' | 'resume' | 'model' | 'compactAt' | 'forkedFolderNote' | 'nextStepsOff' | 'chromeExtension' | 'board' | 'codexSkillsOff' | 'emit' | 'onAgentSessionId'>
+export type OpenerParams = TurnRequestInput & Pick<StartTurnParams, 'sessionId' | 'resume' | 'model' | 'compactAt' | 'forkedFolderNote' | 'nextStepsOff' | 'chromeExtension' | 'board' | 'sessionMap' | 'codexSkillsOff' | 'review' | 'emit' | 'onAgentSessionId'>
 
 type ThreadRef = Pick<OpenedThread, 'threadId' | 'fresh'>
 
@@ -72,7 +76,8 @@ export class ThreadOpener {
 
   public constructor(
     private readonly deps: OpenerDeps,
-    private readonly params: OpenerParams
+    private readonly params: OpenerParams,
+    private readonly startsOver = true
   ) {}
 
   public sentModel(): string | undefined {
@@ -96,6 +101,7 @@ export class ThreadOpener {
   public async startTurn(host: StartHost): Promise<string | undefined> {
     const ready = await this.ready(host)
     if (!ready) return undefined
+    if (this.deps.loaded.takeUntold(ready.threadId)) this.params.emit(projectSettingsOff(this.params.sessionId))
     try {
       return await this.request(host, ready.handle, ready.threadId)
     } catch (err) {
@@ -113,6 +119,7 @@ export class ThreadOpener {
   }
 
   private async readyOn(host: StartHost, opening: (handle: CodexServerHandle) => Promise<ThreadRef>): Promise<ReadyThread | undefined> {
+    if (this.deps.folderGone(this.params.cwd)) throw new FolderGoneError(this.params.cwd)
     const handle = await preflight(this.deps)
     if (host.stopped()) return undefined
     const opened = await opening(handle)
@@ -179,16 +186,19 @@ export class ThreadOpener {
   private async open(handle: CodexServerHandle, resumeThreadId: string | undefined, sessionStartSource?: 'clear'): Promise<OpenedThread> {
     const { cwd, additionalDirectories, sessionId } = this.params
     const bus = await this.deps.appTools.open(sessionId, this.params)
-    const config = { ...threadConfig(cwd, additionalDirectories ?? []), ...skillsConfig(this.params.codexSkillsOff), ...bus.config, ...compactConfig(this.limit(handle)) }
-    const { text: developerInstructions, layers } = await this.deps.instructions.forThread(handle.rpc, cwd, this.params)
-    const request = { resumeThreadId, cwd, model: this.wire(handle).model, tuple: turnTuple(this.params), config, developerInstructions, sessionStartSource }
+    const { text: developerInstructions, layers, trust } = await this.deps.instructions.forThread(handle.rpc, cwd, this.params)
+    const config = { ...threadConfig(cwd, additionalDirectories ?? [], trust), ...(this.params.review ? await reviewConfig(handle.rpc, cwd) : {}), ...skillsConfig(this.params.codexSkillsOff), ...bus.config, ...compactConfig(this.limit(handle)) }
+    const hadMessages = resumeThreadId !== undefined && this.deps.hadMessages(resumeThreadId)
+    const request = { resumeThreadId, startsOver: this.startsOver, hadMessages, cwd, model: this.wire(handle).model, tuple: turnTuple(this.params), config, developerInstructions, sessionStartSource }
     const opened = await openThread(handle.rpc, request).catch((err: unknown) => {
       bus.discard()
       throw err
     })
     bus.bound(opened.threadId)
     this.deps.configLayers.keep(opened.threadId, layers)
+    if (trust === 'untrusted' && !this.params.review) this.deps.loaded.withoutProject(opened.threadId)
     this.sent = opened.resolvedModel
+    if (opened.forgot) this.params.emit({ type: 'conversation.renewed', sessionId, itemId: `${opened.threadId}:new` })
     if (opened.adopted) await this.deps.adopted.guide(handle.rpc, opened.threadId, this.params)
     if (this.params.forkedFolderNote) await this.deps.adopted.tellFolder(handle.rpc, opened.threadId, this.params.forkedFolderNote)
     pluginsOn(handle.rpc, cwd).then(
@@ -210,7 +220,7 @@ export class ThreadOpener {
   }
 
   public shape(handle: CodexServerHandle): string {
-    return JSON.stringify([this.limit(handle) ?? null, this.params.chromeExtension === true, this.params.nextStepsOff === true, this.params.board === true])
+    return JSON.stringify([this.params.cwd, this.limit(handle) ?? null, this.params.chromeExtension === true, this.params.nextStepsOff === true, this.params.board === true, this.params.sessionMap === true])
   }
 
   public limit(handle: CodexServerHandle): number | undefined {
@@ -246,29 +256,6 @@ export async function preflight(deps: PreflightDeps): Promise<CodexServerHandle>
   await deps.account.ensureSignedIn(handle.rpc, handle.generation)
   await warmCatalog(deps.catalog, handle)
   return handle
-}
-
-class FoldWatch {
-  public readonly dispose: () => void
-  private folded = false
-  private answered = false
-  private settled = false
-
-  public constructor(rpc: RpcConnection, threadId: string, clientId: string) {
-    this.dispose = rpc.onNotification((n) => {
-      if (n.method !== 'item/started' || n.params.threadId !== threadId) return
-      if (n.params.item.type === 'userMessage') this.folded ||= n.params.item.clientId === clientId
-      else if (n.params.item.type === 'agentMessage') this.answered ||= this.folded
-    })
-  }
-
-  public ended(): void {
-    this.settled = true
-  }
-
-  public needsResend(): boolean {
-    return this.settled && !this.answered
-  }
 }
 
 async function warmCatalog(catalog: CodexModelCatalog, handle: CodexServerHandle): Promise<void> {

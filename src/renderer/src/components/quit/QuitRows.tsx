@@ -18,7 +18,9 @@ import { Button } from '../controls'
 
 const log = trace('quit')
 
-export type QuitOutcome = 'stopping' | 'compacting' | 'compacted'
+export type QuitOutcome = 'stopping' | 'compacting' | 'compacted' | 'refused'
+
+const DONE: ReadonlySet<QuitOutcome> = new Set(['compacted', 'refused'])
 
 export function useQuitRoster(): readonly NearLimitSessionRow[] | null {
   const load = useStore((s) => s.loadNearLimitSessions)
@@ -96,12 +98,14 @@ export function useQuitCompaction(say: (text: string) => void) {
       await settled(id)
     }
     mark('compacting')
+    const before = useStore.getState().lastCompaction[id]
     await store.compact(id)
     await settled(id)
-    mark('compacted')
-    say(getT()('chrome.quit.outcomeCompacted', { name }))
+    const compacted = useStore.getState().lastCompaction[id] !== before
+    mark(compacted ? 'compacted' : 'refused')
+    say(getT()(compacted ? 'chrome.quit.outcomeCompacted' : 'chrome.quit.outcomeRefused', { name }))
   }
-  const inflight = Object.values(outcomes).some((o) => o !== 'compacted')
+  const inflight = Object.values(outcomes).some((o) => !DONE.has(o))
   return { outcomes, inflight, compact }
 }
 
@@ -125,7 +129,8 @@ function useRowName(row: QuitRow, mixed: boolean): { name: string; tip: string }
 const OUTCOME_WORDS: Record<QuitOutcome, MessageKey> = {
   stopping: 'chrome.quit.stopping',
   compacting: 'chrome.quit.compacting',
-  compacted: 'chrome.quit.compacted'
+  compacted: 'chrome.quit.compacted',
+  refused: 'chrome.quit.refused'
 }
 
 function RowAnswer({ row, name, outcome, onCompact }: Omit<RowProps, 'sized' | 'mixed'> & { name: string }) {
@@ -133,7 +138,7 @@ function RowAnswer({ row, name, outcome, onCompact }: Omit<RowProps, 'sized' | '
   if (outcome)
     return (
       <span className="res">
-        {outcome !== 'compacted' && <span className="spin" />}
+        {!DONE.has(outcome) && <span className="spin" />}
         {t(OUTCOME_WORDS[outcome])}
       </span>
     )

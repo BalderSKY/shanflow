@@ -1,0 +1,328 @@
+/* Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0. */
+.smap-canvas {
+  --smap-floor: var(--panel);
+  --smap-wire: color-mix(in srgb, var(--text-2) 68%, var(--smap-floor));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  touch-action: none;
+  cursor: grab;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--border-strong) 52%, transparent) 0.75px, transparent 1px);
+  background-size: 20px 20px;
+}
+.smap-canvas.over {
+  box-shadow: inset 0 0 0 2px var(--text-2);
+}
+.smap-canvas.grabbing,
+.smap-canvas.grabbing * {
+  cursor: grabbing;
+}
+.smap-paper,
+.smap-lines,
+.smap-boxes,
+.smap-tags {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.smap-paper {
+  transform-origin: 0 0;
+}
+.smap-paper.glide {
+  transition: transform 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .smap-paper.glide {
+    transition: none;
+  }
+}
+
+.smap-lines {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+.smap-line {
+  color: var(--msg);
+}
+.smap-line.plain {
+  color: var(--smap-wire);
+}
+.smap-line.quiet {
+  color: var(--border-strong);
+}
+.smap-line.plain.hot {
+  color: var(--text);
+}
+.smap-line .cross {
+  stroke: var(--smap-floor);
+  stroke-width: calc(var(--w) + 3px);
+}
+.smap-line .trace {
+  stroke: currentColor;
+  stroke-width: var(--w);
+  stroke-linecap: round;
+}
+.smap-line .end {
+  fill: currentColor;
+}
+.smap-line circle.end {
+  stroke: var(--smap-floor);
+  stroke-width: 1;
+}
+.smap-line .hit {
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.smap-line.hot .cross {
+  stroke-width: calc(var(--w) + 5px);
+}
+.smap-line.hot .trace {
+  stroke-width: max(var(--w), 2.4px);
+}
+.smap-line.dim {
+  opacity: 0.18;
+}
+.smap-preview {
+  stroke: var(--msg);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+
+.smap-tag,
+.smap-box {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  font: inherit;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.smap-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 23px;
+  height: 22px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--smap-floor);
+  color: var(--text);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  white-space: nowrap;
+}
+.smap-tag:is(.unused, .new) {
+  color: var(--msg);
+  font-weight: var(--fw-medium);
+}
+.smap-tag.plain {
+  color: var(--text-2);
+  font-weight: var(--fw-medium);
+}
+.smap-tag.quiet {
+  color: var(--text-3);
+}
+.smap-tag.hot {
+  z-index: 1;
+  outline: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--text);
+}
+.smap-tag.dim {
+  background: none;
+  color: var(--text-3);
+  opacity: 0.7;
+}
+.smap-notes {
+  position: absolute;
+  color: var(--msg);
+  font-weight: var(--fw-medium);
+}
+.smap-notes.right {
+  left: calc(100% + 2px);
+}
+.smap-notes.left {
+  right: calc(100% + 2px);
+}
+.smap-notes.stack {
+  inset: 0;
+  display: grid;
+  justify-items: center;
+}
+.smap-tag.dim .smap-notes {
+  color: inherit;
+}
+.smap-say {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: 252px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--r-1);
+  background: var(--smap-floor);
+}
+.smap-say i {
+  flex: none;
+  font-style: normal;
+}
+.smap-say span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 18px;
+}
+.smap-notes.stack .smap-say {
+  position: absolute;
+  bottom: 100%;
+  max-width: 208px;
+}
+.smap-notes.stack .smap-say + .smap-say {
+  top: 100%;
+  bottom: auto;
+}
+.smap-tag.dim .smap-say {
+  background: none;
+}
+
+.smap-box {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-3);
+  background: var(--card);
+  color: var(--text);
+  text-align: left;
+  cursor: grab;
+}
+.smap-box.hub {
+  padding: 0 16px;
+}
+.smap-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--fs-h4);
+  font-weight: var(--fw-semibold);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.smap-box.hub .smap-name {
+  font-size: var(--fs-h3);
+  line-height: 20px;
+}
+.smap-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.smap-stats svg {
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.smap-sign {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--msg);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+}
+.smap-sign svg {
+  width: 13px;
+  height: 13px;
+}
+.smap-box.marked {
+  border-color: color-mix(in srgb, var(--msg) 60%, var(--border));
+  background: var(--msg-soft);
+}
+.smap-box.marked .smap-stats {
+  color: var(--text-object);
+}
+.smap-box:is(:hover, .hot) {
+  border-color: var(--text-2);
+  box-shadow: var(--shadow-1);
+}
+.smap-box:is(:hover, :focus-visible) {
+  z-index: 2;
+}
+.smap-box.dim {
+  border-color: var(--border);
+  background: var(--smap-floor);
+  color: var(--text-2);
+}
+.smap-box.dim :is(.smap-stats, .smap-sign) {
+  opacity: 0.65;
+}
+.smap-box:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.smap-port {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--msg);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow-1);
+  color: var(--msg);
+  opacity: 0;
+  cursor: crosshair;
+}
+.smap-port svg {
+  width: 15px;
+  height: 15px;
+}
+.smap-box:is(:hover, :focus-visible) .smap-port {
+  opacity: 1;
+}
+.smap-canvas.drawing .smap-box {
+  cursor: crosshair;
+}
+.smap-canvas.drawing .smap-tag,
+.smap-canvas.drawing .smap-line .hit {
+  pointer-events: none;
+}
+
+.smap-carry {
+  position: absolute;
+  z-index: 3;
+  max-width: 280px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-4);
+  background: var(--card);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  pointer-events: none;
+  transform: translate(12px, 8px);
+}
+.smap-carry .says {
+  display: block;
+  color: var(--text-2);
+}

@@ -1,22 +1,23 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import type { ChangeType, PermissionMode } from '@shared/protocol'
 import type { ToolPermissionRequest } from '../ports'
-import { shellDanger } from '../tool-danger'
+import { isSecretPath, needsConfirm, shellDanger } from '../tool-danger'
+import { absolute, certainPlace, isFolder, placed, real, shownPath, within } from './folder-paths'
 import { arg, decidedDiff, isAppServer } from './step-cards'
 import type { ToolDecideParams, ToolDecideResult, ToolRef } from './step-types'
 
 const MAX_LINE = 120
 
-type ToolClass = 'read' | 'edit' | 'command' | 'workflow' | 'free' | 'web' | 'app' | 'mcp' | 'unknown'
+export type ToolClass = 'read' | 'edit' | 'command' | 'workflow' | 'free' | 'web' | 'app' | 'mcp' | 'unknown'
 
 const CLASS_BY_NAME: Record<string, ToolClass> = {
   view_file: 'read',
   list_directory: 'read',
   search_directory: 'read',
   find_file: 'read',
-  skill_lookup: 'read',
-  lookup_skill: 'read',
+  skill_lookup: 'free',
+  lookup_skill: 'free',
   create_file: 'edit',
   edit_file: 'edit',
   delete_file: 'edit',
@@ -32,7 +33,7 @@ const CLASS_BY_NAME: Record<string, ToolClass> = {
   read_url_content: 'web'
 }
 
-function classOf(tool: ToolRef): ToolClass {
+export function classOf(tool: ToolRef): ToolClass {
   if (tool.serverName) return isAppServer(tool.serverName) ? 'app' : 'mcp'
   return CLASS_BY_NAME[tool.name] ?? 'unknown'
 }
@@ -69,8 +70,10 @@ const POLICY: Record<ToolClass, Row> = {
   unknown: { ...GATED, auto: 'card' }
 }
 
-export function commandAutoAllowed(mode: PermissionMode): boolean {
-  return POLICY.command[mode] === 'allow'
+const isRisky = (command: string): boolean => needsConfirm(shellDanger(command))
+
+export function commandAutoAllowed(mode: PermissionMode, command: string): boolean {
+  return POLICY.command[mode] === 'allow' && !(mode === 'auto' && isRisky(command))
 }
 
 export function decide(p: ToolDecideParams, ctx: DecideCtx): Decision {
@@ -87,17 +90,22 @@ export function decide(p: ToolDecideParams, ctx: DecideCtx): Decision {
 
 function verdictOf(tool: ToolRef, cls: ToolClass, ctx: DecideCtx): Verdict {
   const verdict = POLICY[cls][ctx.mode]
-  return cls === 'edit' && ctx.mode === 'acceptEdits' && !inRoots(tool, ctx) ? 'card' : verdict
+  if (verdict !== 'allow' || ctx.mode === 'bypass') return verdict
+  if (cls === 'command') return commandAutoAllowed(ctx.mode, arg(tool, 'command')) ? 'allow' : 'card'
+  if (cls === 'read') return readsSecret(tool, ctx) || (ctx.mode !== 'auto' && !inRoots(tool, ctx)) ? 'card' : 'allow'
+  return cls === 'edit' && !inRoots(tool, ctx) ? 'card' : verdict
+}
+
+const placeOf = (tool: ToolRef): string => arg(tool, 'path') || arg(tool, 'dir')
+
+function readsSecret(tool: ToolRef, ctx: DecideCtx): boolean {
+  const path = placeOf(tool)
+  return path !== '' && [absolute(path, ctx.cwd), placed(path, ctx.cwd)].some((p) => isSecretPath(p))
 }
 
 function inRoots(tool: ToolRef, ctx: DecideCtx): boolean {
-  const paths = [arg(tool, 'path'), destinationOf(tool)].filter(Boolean).map((p) => resolve(ctx.cwd, p))
-  return paths.length > 0 && paths.every((p) => ctx.roots.some((root) => isInside(root, p)))
-}
-
-function isInside(root: string, path: string): boolean {
-  const rel = relative(root, path)
-  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  const paths = [placeOf(tool), destinationOf(tool)].filter(Boolean).map((p) => certainPlace(p, ctx.cwd))
+  return paths.length > 0 && paths.every((p) => p !== undefined && ctx.roots.some((root) => within(real(root), p)))
 }
 
 const destinationOf = (tool: ToolRef): string => (typeof tool.args.destination === 'string' ? tool.args.destination : '')
@@ -122,6 +130,8 @@ function cardRequest(p: ToolDecideParams, ctx: DecideCtx, cls: ToolClass): CardR
       return commandRequest(p.tool, base, ctx.cwd)
     case 'edit':
       return editRequest(p.tool, base, ctx.cwd)
+    case 'read':
+      return readRequest(p.tool, base, ctx)
     case 'workflow':
       return workflowRequest(p.tool, base)
     case 'web': {
@@ -137,10 +147,18 @@ function cardRequest(p: ToolDecideParams, ctx: DecideCtx, cls: ToolClass): CardR
 function commandRequest(t: ToolRef, base: CardBase, root: string): CardRequest {
   const command = arg(t, 'command')
   const danger = shellDanger(command)
-  const cwd = typeof t.args.Cwd === 'string' ? t.args.Cwd : ''
-  const shownCwd = cwd && cwd !== root ? relative(root, cwd) || '.' : undefined
-  const approval = { approvalKind: 'command' as const, summary: clip(`$ ${command}`), detail: `$ ${command}`, ...(shownCwd ? { cwd: shownCwd } : {}) }
-  return { ...base, toolName: 'Bash', input: { command }, ...(danger ? { danger } : {}), approval }
+  const cwd = typeof t.args.Cwd === 'string' && isAbsolute(t.args.Cwd) ? t.args.Cwd : ''
+  const shownCwd = cwd && cwd !== root ? shownPath(cwd, root) || '.' : undefined
+  const approval = { approvalKind: 'command' as const, summary: clip(`$ ${command}`), detail: `$ ${command}`, ...(shownCwd ? { cwd: shownCwd } : {}), ...(t.args.BypassSandbox === true ? { outsideSandbox: true } : {}) }
+  return { ...base, toolName: 'Bash', input: { command }, ...(danger ? { danger } : {}), ...(cwd ? { cwd } : {}), approval }
+}
+
+function readRequest(t: ToolRef, base: CardBase, ctx: DecideCtx): CardRequest {
+  if (!placeOf(t)) return mcpRequest(t, base)
+  const path = certainPlace(placeOf(t), ctx.cwd) ?? placeOf(t)
+  const approval = { approvalKind: 'permissions' as const, summary: `Read ${basename(path)}`, detail: path, access: { read: [path] } }
+  const danger = readsSecret(t, ctx) ? { danger: 'reads-secrets' as const } : {}
+  return { ...base, toolName: isFolder(path, !arg(t, 'path')) ? 'Search' : 'Read', input: { file_path: path }, ...danger, approval }
 }
 
 function workflowRequest(t: ToolRef, base: CardBase): CardRequest {
@@ -161,7 +179,7 @@ function editRequest(t: ToolRef, base: CardBase, root: string): CardRequest {
   const dest = destinationOf(t)
   const detail = dest ? `${file.path} → ${dest}` : file.path
   const approval = { approvalKind: 'fileChange' as const, summary: `${op.verb} ${file.fileName}`, detail, files: [file] }
-  return { ...base, toolName: 'agy:fileChange', input: { file_path: arg(t, 'path'), paths: [file.path] }, approval }
+  return { ...base, toolName: 'agy:fileChange', input: { file_path: arg(t, 'path'), paths: dest ? [file.path, shownPath(dest, root)] : [file.path] }, approval }
 }
 
 function mcpRequest(t: ToolRef, base: CardBase): CardRequest {

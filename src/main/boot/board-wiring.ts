@@ -24,11 +24,12 @@ export function wireBoard({ store, emit, shownSession, manager, toolWindows }: B
     emit(e)
     pushToBoardWindow(toolWindows, e)
   }
-  const board = new BoardService({ store, emit: emitAndPush, onReviewEnded: (projectId, ended) => manager.boardReviewEnded(projectId, ended) })
+  const board = new BoardService({ store, emit: emitAndPush, onReviewEnded: (...ended) => manager.boardReviewEnded(...ended) })
   manager.connectBoard({
     get: (projectId) => board.get(projectId),
     isOn: (projectId) => board.isOn(projectId),
     history: (projectId, itemId, limit) => board.history(projectId, itemId, limit),
+    images: (projectId, itemNumber) => board.images(projectId, itemNumber),
     apply: (actor, projectId, command) => board.apply(actor, projectId, command),
     shownSessionId: () => shownSession.get(),
     open: (projectId, itemNumber) => {

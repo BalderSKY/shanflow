@@ -73,7 +73,7 @@ export function buildRunParts(deps: CodexRunDeps, params: StartTurnParams, core:
     account: deps.account,
     onInterruptedPartial: (itemId, text) => params.onInterruptedPartial?.(itemId, text)
   })
-  const opener = new ThreadOpener(deps, params)
+  const opener = new ThreadOpener(deps, params, runStartKind(params.prompt) !== 'compact')
   const stopper = new StopController(stopHost(core, subAgents))
   const changes = new CodexChangePoints(cwd, params.prompt)
   const start = (host: StartHost): ReturnType<RunParts['start']> =>

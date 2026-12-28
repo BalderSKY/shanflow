@@ -143,6 +143,7 @@ export class StopController {
 
   private async reap(scan: ProcessScan | undefined, targets: ReapTarget[], threads: () => string[], kept: ReapTarget[] = []): Promise<ReapTarget[]> {
     if (!targets.length) return []
+    for (const t of targets) t.stopping = true
     const others = [...kept, ...this.run.ledger.openOutside(threads())]
     const result = scan ? await scan.reap(targets, others) : undefined
     const stillOpen = new Set(this.run.ledger.openIn(threads()))

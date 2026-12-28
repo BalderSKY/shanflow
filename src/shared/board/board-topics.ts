@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { BoardCommand, BoardHistoryLine, BoardItem, BoardRefusal, BoardTopic } from '@shared/protocol'
+import type { BoardCommand, BoardHistoryLine, BoardItem, BoardListView, BoardRefusal, BoardTopic } from '@shared/protocol'
+import { BOARD_LIST_VIEW } from './board-defaults'
 import { BOARD_LIMITS, boardTextOverLimit } from './board-limits'
 import { boardItemByNumber, boardTopicById, boardTopicOf, sameName } from './board-read'
 import { boardRefusal } from './board-refusals'
@@ -67,6 +68,12 @@ export function foldBoardRow({ board }: BoardStep, { topicId, folded }: Command<
   const others = (board.foldedRows ?? []).filter((id) => id !== topicId)
   const foldedRows = folded ? [...others, topicId] : others
   return { board: { ...board, foldedRows }, lines: [], change: { kind: 'folds', foldedRows } }
+}
+
+export function showBoardList({ board }: BoardStep, { by, heads }: Command<'show_list'>): BoardRuling {
+  const was = board.list ?? BOARD_LIST_VIEW
+  const list: BoardListView = { by: by ?? was.by, heads: { ...was.heads, ...heads } }
+  return { board: { ...board, list }, lines: [], change: { kind: 'list', list } }
 }
 
 const inTopic = (step: BoardStep, item: BoardItem, topic: BoardTopic | undefined): BoardItem => ({

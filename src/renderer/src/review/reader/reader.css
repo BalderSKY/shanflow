@@ -375,6 +375,9 @@
   color: var(--text-2);
   background: var(--band, transparent);
 }
+.reader.wrap .pane:not(.free) {
+  overflow-anchor: none;
+}
 .reader.wrap .tx {
   flex: 1 1 0;
   min-width: 0;

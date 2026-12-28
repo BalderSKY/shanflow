@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { AgentEngine, EngineUnavailableReason, ModelId, StartProposal, StartSetup, ThinkingMode } from '@shared/protocol'
-import { ENGINE_NAME, isExternalEngine } from '@shared/engines'
+import { capsOf, ENGINE_NAME, isExternalEngine } from '@shared/engines'
 import { engineDefaults } from '@shared/options'
+import { modeWord } from '@shared/session-words'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../../../store'
 import { appTierOf } from '../../composer/engine-models'
@@ -10,7 +11,6 @@ import { modelShortLabel } from '../../lib/model-label'
 import { FactDot } from '../../lib/FactDot'
 import { effortPillLabel, rungsFor } from '../../composer/effort-rungs'
 import { weekdayClock } from '../../schedules/when-words'
-import { modeWord } from './CardControls'
 import { limitResetAt } from './start-setup'
 import { useOwnProjectId } from './useOwnProjectId'
 import type { MessageKey } from '@shared/i18n'
@@ -48,7 +48,7 @@ export function StartFacts({ proposal, setup }: { proposal: StartProposal; setup
       <Dot />
       <FolderFact proposal={proposal} setup={setup} />
       <Dot />
-      <span>{proposal.kind === 'review' ? t('thread.start.readOnlyLower') : modeWord(setup.engine, setup.mode)}</span>
+      <span>{proposal.kind === 'review' && capsOf(setup.engine).keepsReadOnly ? t('thread.start.readOnlyLower') : modeWord(t, setup.mode, setup.engine)}</span>
     </div>
   )
 }

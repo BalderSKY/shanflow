@@ -7,7 +7,7 @@ import type { AgyProfile } from './agy-profile'
 import { AGY_COMPACT_ENV } from './compact'
 import { acpEnv, type AcpProcess, type LadderTimings, type SpawnAgy } from './process'
 import type { AcpConversation, AcpMeta, AcpRecordStore } from './record'
-import type { OpenRequest } from './session-open'
+import type { OpenedAcpSession, OpenRequest } from './session-open'
 import type { KillPid, StopTimings } from './stop'
 import type { InitializeParams, SessionUpdate } from './wire/types'
 
@@ -51,7 +51,7 @@ export function settled(p: Promise<unknown>, signal: AbortSignal | undefined): P
   return Promise.race([done, new Promise<void>((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true })))])
 }
 
-export function metaOf(conv: AcpConversation, acpSessionId: string, req: OpenRequest): Meta {
+export function metaOf(conv: AcpConversation, { acpSessionId, renewed }: Pick<OpenedAcpSession, 'acpSessionId' | 'renewed'>, req: OpenRequest): Meta {
   const { k: _k, ...kept }: Partial<AcpMeta> = conv.meta ?? {}
-  return { ...kept, acpSessionId, cwd: req.cwd, dirs: req.dirs, nextIndex: conv.nextIndex }
+  return { ...kept, acpSessionId, cwd: req.cwd, dirs: req.dirs, nextIndex: conv.nextIndex, ...(renewed ? { renewed } : {}) }
 }

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { Board, BoardApplyResult, BoardCommand, BoardHistoryLine } from '@shared/protocol'
+import type { Board, BoardAnswerImage, BoardApplyResult, BoardCommand, BoardHistoryLine } from '@shared/protocol'
 import { boardWithChange, openItemAfterChange } from '../../components/board/board-change'
 import { trace } from '../../components/lib/trace'
 import { boardProjectId } from './board-surface'
@@ -18,7 +18,7 @@ export interface BoardSlice {
   boards: Record<string, Board>
   boardOpenRequest: BoardOpenRequest | null
   loadBoard(projectId: string): Promise<void>
-  applyBoardCommand(projectId: string, command: BoardCommand): Promise<BoardApplyResult>
+  applyBoardCommand(projectId: string, command: BoardCommand, images?: BoardAnswerImage[]): Promise<BoardApplyResult>
   loadBoardHistory(projectId: string, itemId: string, limit?: number): Promise<BoardHistoryLine[]>
   clearBoardOpenRequest(): void
 }
@@ -36,9 +36,9 @@ export const createBoardSlice: Slice<BoardSlice> = (set) => ({
     }
   },
 
-  applyBoardCommand: (projectId, command) => {
-    log('applyBoardCommand', { projectId, op: command.op })
-    return api.boardApply(projectId, command)
+  applyBoardCommand: (projectId, command, images) => {
+    log('applyBoardCommand', { projectId, op: command.op, images: images?.length })
+    return api.boardApply(projectId, command, images)
   },
 
   loadBoardHistory: (projectId, itemId, limit) => api.boardHistory(projectId, itemId, limit),

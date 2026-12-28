@@ -9,12 +9,11 @@ import { isDev, openLinksExternally, quitOnCtrlQ, sharedWindowOptions } from './
 import { CrashLoopTracker, memoryNote, pickRendererMemory, type RendererMemory } from './web-containment'
 import { CrashRecord } from './crash-record'
 import { askAfterCrashes, askingAfterCrashes } from './crash-message'
-import { LiveTaskLedger } from './live-task-ledger'
-import { OpenGateLedger } from './open-gate-ledger'
 import { onViewerWindows } from './viewer-windows'
 import { routeAppCommands } from '../menu/app-command'
 import { mainT } from '../i18n/main-translator'
 import { ShownSession } from './shown-session'
+import { WindowLedgers } from './window-ledgers'
 
 const rlog = logger('renderer')
 const wlog = logger('window')
@@ -38,8 +37,7 @@ const emitGate = new EmitGate(
   (message) => rlog.warn(message)
 )
 
-const liveTasks = new LiveTaskLedger()
-const openGates = new OpenGateLedger()
+const ledgers = new WindowLedgers()
 export const shownSession = new ShownSession()
 
 let shapeEvent = (event: AgentEvent): AgentEvent => event
@@ -59,16 +57,17 @@ export function emit(raw: AgentEvent): void {
   const event = shapeEvent(raw)
   attention.observe(event)
   phone.observe(event)
-  liveTasks.observe(event)
-  openGates.observe(event)
+  ledgers.observe(event)
   emitGate.emit(event)
 }
+
+export const forgetSession = (sessionId: string): void => ledgers.forget(sessionId)
 
 onViewerWindows((open) => emit({ type: 'toolWindows.viewers', open }))
 
 export function markRendererReady(): void {
   rendererDead = false
-  emitGate.markReady([...liveTasks.snapshot(), ...openGates.snapshot()])
+  emitGate.markReady(ledgers.snapshot())
   hooks.onRendererReady()
 }
 

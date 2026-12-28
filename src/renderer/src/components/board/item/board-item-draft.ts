@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { create } from 'zustand'
 import type { BoardItem } from '@shared/protocol'
+import type { Attachment } from '../../composer/image'
 
 export interface BoardItemDraft {
   words: string
+  images: Attachment[]
   seen: BoardItem
 }
 

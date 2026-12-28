@@ -47,10 +47,10 @@ export class PromptLedger {
     this.write(file)
   }
 
-  public mint(kind: LedgerKind, turnId: string, opts: { clientMsgId?: string | undefined; images?: readonly PromptImage[] | undefined } = {}): LedgerEntry {
+  public mint(kind: LedgerKind, turnId: string, opts: { images?: readonly PromptImage[] | undefined } & Pick<LedgerEntry, 'clientMsgId' | 'commandsUnasked'> = {}): LedgerEntry {
     const anchor = randomUUID()
     const images = opts.images?.length ? this.copyImages(anchor, opts.images) : undefined
-    const entry: LedgerEntry = { anchor, kind, turnId, ...(opts.clientMsgId ? { clientMsgId: opts.clientMsgId } : {}), ...(images ? { images } : {}) }
+    const entry: LedgerEntry = { anchor, kind, turnId, ...(opts.clientMsgId ? { clientMsgId: opts.clientMsgId } : {}), ...(images ? { images } : {}), ...(opts.commandsUnasked ? { commandsUnasked: opts.commandsUnasked } : {}) }
     this.pending.push(entry)
     return entry
   }

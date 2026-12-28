@@ -2,8 +2,8 @@
 import type { InAppPlacement } from '@shared/protocol'
 import { trace } from '../../components/lib/trace'
 import { TOOL_IDS, toolSlot, type ToolId } from '../tool-slot'
-import { panelOpen, shownPanel } from '../dock-visibility'
-import { asideOpen } from '../aside-selectors'
+import { floatedFacet, panelOpen, shownPanel } from '../dock-visibility'
+import { putFloatAway } from '../side-slot'
 import type { Slice } from './kit'
 import type { State } from '../types'
 
@@ -15,7 +15,7 @@ const IN_APP: readonly InAppPlacement[] = ['float', 'dock', 'full']
 export type ToolPlacement = InAppPlacement | 'bottom'
 export type ToolPlacements = { [T in ToolId]: T extends 'terminal' ? ToolPlacement : InAppPlacement }
 
-const FIRST_PLACEMENT: Partial<Record<ToolId, ToolPlacement>> = { files: 'full', changes: 'full', terminal: 'bottom', tasks: 'float' }
+const FIRST_PLACEMENT: Partial<Record<ToolId, ToolPlacement>> = { files: 'full', changes: 'full', terminal: 'bottom', tasks: 'float', sessionMap: 'full' }
 
 export function readPlacements(): ToolPlacements {
   let saved: Partial<Record<string, unknown>> = {}
@@ -70,7 +70,8 @@ export const createPlacementsSlice: Slice<PlacementsSlice> = (set, get) => ({
     const holder = slotHolder(s)
     if (holder && holder !== tool) toolSlot(holder).hide(s)
     if (at === 'float' && panelOpen(get())) get().toggleDockCollapsed()
-    if (at === 'float' && get().asidePlacement === 'float' && asideOpen(get())) get().toggleAsides()
+    const floated = at === 'float' ? floatedFacet(get()) : null
+    if (floated && floated !== tool) putFloatAway(get(), floated)
     toolSlot(tool).show(get(), at)
     set({ sideTool: tool })
     get().rememberPlacement(tool, at)

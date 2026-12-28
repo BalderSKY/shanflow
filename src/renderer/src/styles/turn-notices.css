@@ -3,7 +3,7 @@
   position: fixed;
   z-index: var(--z-popover);
   top: calc(var(--titlebar-h) + 8px);
-  right: calc(var(--dock-track, 0px) + 12px);
+  right: 12px;
   width: 300px;
   display: flex;
   flex-direction: column;

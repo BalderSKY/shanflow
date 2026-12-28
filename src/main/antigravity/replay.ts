@@ -2,7 +2,7 @@
 import type { ActionCard, HistoryItem, PlanStep } from '@shared/protocol'
 import { settledItem, applyPlanUpdate, parseCarryFrame, promptItems, wakeTasksFromText, type UserHistoryItem } from '../transcript'
 import type { SettledEntry } from '../ports'
-import { AGY_IMPORTED_TURN, entriesByStep, isMainStep, itemIdsOf, type LedgerEntry } from './item-ids'
+import { AGY_IMPORTED_TURN, entriesByStep, isMainStep, itemIdsOf, renewedLineId, type LedgerEntry } from './item-ids'
 import { mcpOutcome } from './normalize-events'
 import type { ToolOutcome } from './step-cards'
 import { CompactRunGate, viewOf, type StepView } from './steps'
@@ -126,8 +126,11 @@ class GroupReplay {
     const carried = entry?.kind === 'carry' ? parseCarryFrame(text) : undefined
     if (carried) return this.push({ kind: 'carried', id: anchor, ...carried })
     this.opened = true
+    this.renewed(entry)
     const at = this.record ? { at: this.record.at } : {}
     const rows = promptItems(text, entry?.images ?? [], { id: anchor, at, anchor: opening ? anchor : undefined })
+    const last = rows.at(-1)
+    if (last && entry?.commandsUnasked) last.commandsUnasked = entry.commandsUnasked
     for (const row of rows) this.push(row)
     if (opening) this.answeredFirst()
   }
@@ -135,7 +138,13 @@ class GroupReplay {
   private wake(step: StepFinal, text: string): void {
     if (this.opened) return
     this.opened = true
-    this.push({ kind: 'wake', id: this.s.byStep.get(step.id)?.anchor ?? this.group.anchor, tasks: wakeTasksFromText(text) })
+    const entry = this.s.byStep.get(step.id)
+    this.renewed(entry)
+    this.push({ kind: 'wake', id: entry?.anchor ?? this.group.anchor, tasks: wakeTasksFromText(text) })
+  }
+
+  private renewed(entry: LedgerEntry | undefined): void {
+    if (entry?.renewed) this.push({ kind: 'notice', id: renewedLineId(entry.anchor), notice: { kind: 'new-conversation' } })
   }
 
   private answer(step: StepFinal, id: string): void {

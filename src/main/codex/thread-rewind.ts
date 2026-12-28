@@ -38,6 +38,7 @@ export class CodexThreadRewind {
     const rpc = await this.access.rpc()
     const threadId = codexThreadId(agentSessionId)
     const cut = await cutBefore(rpc, threadId, anchor)
+    this.access.quietCommands(threadId)
     if (cut.predecessor === undefined) return { kind: 'fresh' }
     try {
       await this.revert(rpc, threadId, anchor)

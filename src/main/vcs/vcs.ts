@@ -1,24 +1,14 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { join } from 'path'
-import { promisify } from 'util'
 import type { UnpushedCommit, VcsState } from '@shared/protocol'
-import { isGitRepo, gitBranch } from '../changes/git-exec'
+import { git, isGitRepo, gitBranch } from '../changes/git-exec'
 import { DIFF } from '../changes/diff-parse'
 import { logger } from '../platform/logger'
 import { ghInstalled } from './push/gh'
 import { glabInstalled, isGitLabRemote } from './gitlab'
-import { assertGit } from './git-available'
 
-const exec = promisify(execFile)
 const vlog = logger('vcs')
-
-async function git(cwd: string, args: string[]): Promise<string> {
-  assertGit()
-  const { stdout } = await exec('git', args, { cwd, maxBuffer: 32 * 1024 * 1024 })
-  return stdout
-}
 
 async function hasOriginRemote(cwd: string): Promise<boolean> {
   try {

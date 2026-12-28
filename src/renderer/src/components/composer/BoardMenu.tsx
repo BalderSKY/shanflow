@@ -1,19 +1,20 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { Board, BoardItem } from '@shared/protocol'
 import {
+  boardItemState,
   boardItemWaitsForUser,
   boardStageIndex,
   boardStageName,
   boardStageRecord,
   boardStagesShown,
-  boardTypeOf
+  boardTypeOf,
+  type BoardItemState
 } from '@shared/board/board-read'
 import type { MessageKey } from '@shared/i18n'
 import { useStore } from '../../store'
 import { BoardStatusMark } from '../board/marks/BoardStatusMark'
 import { boardItemMark, type BoardMark } from '../board/marks/board-mark'
 import { EngineMark } from '../engines/EngineMark'
-import { boardItemState, type BoardItemState } from './board-pick'
 import { boardHolderLive } from './board-ref-store'
 import { useT } from '../../i18n'
 import { TEST_IDS } from '../../testids'

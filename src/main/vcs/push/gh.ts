@@ -2,6 +2,7 @@
 import { spawn, type ChildProcess } from 'child_process'
 import { homedir } from 'os'
 import type { PushFailure } from '@shared/protocol'
+import { programPath } from '../../platform/program-path'
 import type { PushFixOutcome } from '../../ports/vcs-service'
 import { DIAG_TIMEOUT_MS, runTool, toolEnv, type GitRun } from './net-env'
 
@@ -62,8 +63,9 @@ const notFinished = (remote: string): PushFixOutcome => ({
 
 export async function startSignIn(remote: string): Promise<PushFixOutcome> {
   cancelSignIn()
-  const child = spawn('gh', ['auth', 'login', '--web', '-h', 'github.com', '-p', 'https'], {
-    env: await ghEnv(),
+  const env = await ghEnv()
+  const child = spawn(programPath('gh', env), ['auth', 'login', '--web', '-h', 'github.com', '-p', 'https'], {
+    env,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true
   })

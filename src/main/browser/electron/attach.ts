@@ -4,6 +4,7 @@ import { BROWSER_PAGE_TAG } from '@shared/protocol'
 import type { GuestPage } from '../guest-driver'
 import { webPage, type Within } from '../local-page'
 import { partitionFor } from '../partition'
+import { guestUrl } from '../project-url'
 
 export interface AttachDeps {
   admissible(pageId: string): GuestPage | undefined
@@ -32,6 +33,7 @@ export function admitWebview(prefs: WebPreferences, params: Record<string, unkno
   if (FOREIGN_PARAMS.some((k) => !!params[k])) return { ok: false, reason: 'foreign webview params' }
   const src = typeof params['src'] === 'string' ? params['src'] : ''
   if (!webPage(src, page.root, deps.within).ok) return { ok: false, reason: 'not a web page' }
+  params['src'] = guestUrl(page, src)
   const partition = partitionFor(page.projectPath, deps.keepsCookies(page.projectPath))
   prefs.partition = partition
   params['partition'] = partition

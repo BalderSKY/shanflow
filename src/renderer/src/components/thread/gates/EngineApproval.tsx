@@ -6,7 +6,7 @@ import { sessionEngineOf } from '../../../store/context-window'
 import { useShownLabel } from '../../lib/profile-name'
 import { trace } from '../../lib/trace'
 import { useT } from '../../../i18n'
-import { ApprovalBody, DangerActs, DangerLine, PermAside } from './approval-bodies'
+import { ApprovalBody, DangerLine, PermAside } from './approval-bodies'
 import { approvalTitle, dangerToConfirm, keyTip } from './approval-copy'
 import { allowChoices, lineText, type ScopeItem } from './allow-choices'
 import { AllowSplit } from './AllowSplit'
@@ -47,7 +47,7 @@ export function EngineApproval({ item }: { item: PermItem }) {
   const choices = allowChoices(request)
 
   const danger = dangerToConfirm(request)
-  const why = request.reason ?? request.escalationReason
+  const why = request.autoUnchecked ? t('thread.approval.autoUnchecked') : (request.reason ?? request.escalationReason)
   return (
     <DecisionCard className="perm" data-testid={TEST_IDS.permissionCard} tone={danger ? 'danger' : undefined} aria-label={t('thread.approval.label')} {...cardKeys()}>
       <DcHead
@@ -65,20 +65,16 @@ export function EngineApproval({ item }: { item: PermItem }) {
       <ApprovalBody request={request} />
       <DangerLine danger={request.danger} />
       <UnattendedLine requestId={request.id} safe={t('thread.approval.denied')} />
-      {danger ? (
-        <DangerActs danger={danger} onAnswer={answer} />
-      ) : (
-        <div className="dc-acts perm-act">
-          <AllowSplit
-            primary={split(choices.primary)}
-            items={choices.items.map(split)}
-            primaryAttrs={{ ...keyTip(1, lineText(choices.primary.line)), ...cardChoice(1) }}
-          />
-          <Button {...keyTip(2, t('common.deny'))} {...cardChoice(2, 'safe')} onClick={() => answer('deny')}>
-            {t('common.deny')}
-          </Button>
-        </div>
-      )}
+      <div className="dc-acts perm-act">
+        <AllowSplit
+          primary={split(choices.primary)}
+          items={choices.items.map(split)}
+          primaryAttrs={{ ...keyTip(1, lineText(choices.primary.line)), ...cardChoice(1) }}
+        />
+        <Button {...keyTip(2, t('common.deny'))} {...cardChoice(2, 'safe')} onClick={() => answer('deny')}>
+          {t('common.deny')}
+        </Button>
+      </div>
     </DecisionCard>
   )
 }

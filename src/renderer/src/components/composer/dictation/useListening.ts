@@ -15,6 +15,7 @@ export type ListenOutcome = 'listening' | 'denied' | 'nomic' | 'cantrun' | 'call
 export interface Composer {
   rich: RefObject<RichInputHandle | null>
   cbarRef: RefObject<HTMLDivElement | null>
+  text: string
   sync(): void
   onKey(e: KeyboardEvent<HTMLDivElement>): void
   onSend(): void

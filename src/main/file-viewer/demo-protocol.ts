@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { protocol, session, type Session } from 'electron'
+import { createHash } from 'node:crypto'
+import { session, webContents, type CustomScheme, type Session } from 'electron'
 import { readFileSync, statSync } from 'fs'
 import { dirname, extname, relative, sep } from 'path'
+import { CHANNELS, type DemoMount } from '@shared/protocol'
 import { canonicalPath } from '../allowed-root'
 import { resolveWithin } from './file-viewer'
 
@@ -42,65 +44,77 @@ function contentType(path: string): string {
   return CONTENT_TYPE[extname(path).slice(1).toLowerCase()] ?? 'application/octet-stream'
 }
 
-function demoSession(): Session {
-  return session.fromPartition(DEMO_PARTITION)
+export const demoScheme: CustomScheme = {
+  scheme: DEMO_SCHEME,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false, stream: true }
 }
 
-export function registerDemoScheme(): void {
-  protocol.registerSchemesAsPrivileged([
-    {
-      scheme: DEMO_SCHEME,
-      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false, stream: true }
-    }
-  ])
-}
+const mounted = new Map<string, string>()
+let contained: Session | null = null
+let offline: Promise<void> | undefined
 
-let mountedRoot: string | null = null
-
-export function mountDemo(fileAbsPath: string, roots: string[]): { url: string } {
-  const file = canonicalPath(fileAbsPath)
-  const root = roots.map(canonicalPath).find((r) => file === r || file.startsWith(r + sep)) ?? dirname(file)
-
-  unmountDemo()
-  const ses = demoSession()
-
-  ses.webRequest.onBeforeRequest((details, cb) => cb({ cancel: !details.url.startsWith(`${DEMO_SCHEME}://`) }))
+export function demoSession(): Session {
+  if (contained) return contained
+  const ses = session.fromPartition(DEMO_PARTITION)
+  ses.webRequest.onBeforeRequest((details, cb) => cb({ cancel: !isDemoUrl(details.url) }))
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
   ses.setPermissionCheckHandler(() => false)
+  ses.protocol.handle(DEMO_SCHEME, answer)
+  offline = ses.setProxy({ mode: 'fixed_servers', proxyRules: '127.0.0.1:1', proxyBypassRules: '<-loopback>' })
+  contained = ses
+  return ses
+}
 
-  ses.protocol.handle(DEMO_SCHEME, (request) => {
-    const rel = decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, '')
-    const abs = resolveWithin(root, rel || 'index.html')
-    if (!abs || !underRoot(abs, root)) return notFound()
-    try {
-      if (statSync(abs).size > MAX_BYTES) return new Response('too large', { status: 413 })
-      return new Response(readFileSync(abs), {
-        headers: { 'content-type': contentType(abs), 'content-security-policy': DEMO_CSP }
-      })
-    } catch {
-      return notFound()
-    }
-  })
+export const isDemoSession = (ses: Session): boolean => ses === contained
+export const isDemoUrl = (url: string): boolean => url.startsWith(`${DEMO_SCHEME}://`)
 
-  mountedRoot = root
+export async function mountDemo(fileAbsPath: string, roots: string[]): Promise<Omit<DemoMount, 'canOpen'>> {
+  demoSession()
+  await offline
+  const file = canonicalPath(fileAbsPath)
+  const root = roots.map(canonicalPath).find((r) => file === r || file.startsWith(r + sep)) ?? dirname(file)
+  const host = createHash('sha256').update(root).digest('hex').slice(0, 16)
+  mounted.set(host, root)
   const rel = relative(root, file) || 'index.html'
-  return { url: `${DEMO_SCHEME}://demo/${rel.split(sep).map(encodeURIComponent).join('/')}` }
+  return { url: `${DEMO_SCHEME}://${host}/${rel.split(sep).map(encodeURIComponent).join('/')}`, tooBig: tooBig(file) }
 }
 
-export function unmountDemo(): void {
-  if (!mountedRoot) return
-  const ses = demoSession()
-  ses.protocol.unhandle(DEMO_SCHEME)
-  ses.webRequest.onBeforeRequest(null)
-  void ses.clearStorageData()
-  mountedRoot = null
+const pageOf = ({ host, pathname }: URL): string => `${DEMO_SCHEME}://${host}${pathname}`.replace(/[;,]/g, encodeURIComponent)
+
+function tellIfMissing(page: string, refused: { 'blocked-uri': string; 'effective-directive': string }): void {
+  if (!/^(http|ws)s?:/.test(refused['blocked-uri']) || refused['effective-directive'] === 'form-action') return
+  for (const guest of webContents.getAllWebContents()) {
+    const shown = isDemoSession(guest.session) && guest.getURL()
+    if (shown && pageOf(new URL(shown)) === page) guest.hostWebContents?.send(CHANNELS.demoBlocked, guest.id)
+  }
 }
+
+async function answer(request: Request): Promise<Response> {
+  const url = new URL(request.url)
+  if (request.method !== 'POST') return serve(url)
+  tellIfMissing(pageOf(url), JSON.parse(await request.text())['csp-report'])
+  return new Response(null, { status: 204 })
+}
+
+function serve(url: URL): Response {
+  const policy = `${DEMO_CSP}; report-uri ${pageOf(url)}`
+  const notFound = (): Response => new Response('not found', { status: 404, headers: { 'content-security-policy': policy } })
+  const root = mounted.get(url.host)
+  const abs = root && resolveWithin(root, decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html')
+  if (!abs || !underRoot(abs, root)) return notFound()
+  try {
+    if (tooBig(abs)) return new Response('too large', { status: 413 })
+    return new Response(readFileSync(abs), {
+      headers: { 'content-type': contentType(abs), 'content-security-policy': policy, 'cache-control': 'no-store' }
+    })
+  } catch {
+    return notFound()
+  }
+}
+
+const tooBig = (file: string): boolean => (statSync(file, { throwIfNoEntry: false })?.size ?? 0) > MAX_BYTES
 
 function underRoot(abs: string, root: string): boolean {
   const c = canonicalPath(abs)
   return c === root || c.startsWith(root + sep)
-}
-
-function notFound(): Response {
-  return new Response('not found', { status: 404, headers: { 'content-security-policy': DEMO_CSP } })
 }

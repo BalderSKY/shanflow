@@ -31,6 +31,14 @@ export function Switch({ on, onChange, ariaLabel, risk, disabled, tip, className
   )
 }
 
+export function IconSwitch({ on, onChange, ariaLabel, tip, className, children }: Pick<SwitchProps, 'on' | 'onChange' | 'ariaLabel' | 'tip' | 'className'> & { children: ReactNode }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={ariaLabel} data-tip={tip} className={cx('ico-switch', className)} onClick={() => onChange(!on)}>
+      {children}
+    </button>
+  )
+}
+
 export const switchClass = (on: boolean, risk?: boolean, extra?: string): string =>
   cx('switch', on && 'on', risk && 'risk', extra)
 

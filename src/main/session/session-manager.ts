@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type {
-  AgentEngine, AgentEvent, MoveToWorktreeResult, OptionOverrides, PermissionMode, QuitFacts, RewindFilesPreview, RewindResult,
+  AgentEngine, AgentEvent, BoardImageFile, MoveToWorktreeResult, OptionOverrides, PermissionMode, QuitFacts, RewindFilesPreview, RewindResult,
   Session, SessionOptions, SessionSetup, SessionStatus, SessionWorktree, IsolationSetup, WorktreeForkPick
 } from '@shared/protocol'
 import { GateRegistry } from './gates/gate-registry'
@@ -43,7 +43,7 @@ import { SessionScheduleLauncher } from './schedule/schedule-launcher'
 import { ScheduleCoreRef, type ScheduleSessionCore } from './schedule/schedule-core'
 import type { BoardReviewEnded } from '@shared/board/board-rules'
 import { LiveTaskLedger } from '../windows/live-task-ledger'
-import { BoardCoreRef, type BoardCore } from './board/board-core'
+import { ProjectToolCores, type BoardCore, type SessionMapCore } from './project-tool-cores'
 import { answerBoardReview } from './board/board-review-answer'
 import type { ScheduleLauncher } from '../ports'
 
@@ -80,7 +80,7 @@ export class SessionManager {
   private readonly limitContinue: LimitContinue
   private readonly sweeps = new SessionSweepRegistry()
   private readonly scheduleCore = new ScheduleCoreRef()
-  private readonly boardCore = new BoardCoreRef()
+  private readonly toolCores = new ProjectToolCores()
   private readonly liveTasks = new LiveTaskLedger()
 
   private readonly emit = (event: AgentEvent): void => {
@@ -103,7 +103,7 @@ export class SessionManager {
       onTimelinePush,
       sweepSessionState: (id) => this.sweepSessionState(id),
       scheduleCore: this.scheduleCore,
-      boardCore: this.boardCore
+      toolCores: this.toolCores
     })
     this.engine = c.engine
     this.statusAuthority = c.statusAuthority
@@ -152,7 +152,7 @@ export class SessionManager {
     const tasks = this.liveTasks.backgroundTasks().filter((t) => !turns.includes(t.sessionId) && this.ports.sessionStore.getSession(t.sessionId))
     return {
       running: turns.length + tasks.length,
-      large: this.engine.largeParkedSessionCount()
+      large: this.engine.large.count()
     }
   }
 
@@ -176,12 +176,11 @@ export class SessionManager {
     this.scheduleCore.current = core
   }
 
-  public connectBoard(core: BoardCore): void {
-    this.boardCore.current = core
-  }
+  public connectBoard(core: BoardCore): void { this.toolCores.board.current = core }
+  public connectSessionMap(core: SessionMapCore): void { this.toolCores.sessionMap.current = core }
 
-  public boardReviewEnded(_projectId: string, ended: BoardReviewEnded): string | undefined {
-    return answerBoardReview({ messages: this.messages, ports: this.ports }, ended)
+  public boardReviewEnded(_projectId: string, ended: BoardReviewEnded, images: BoardImageFile[] = []): string | undefined {
+    return answerBoardReview({ messages: this.messages, ports: this.ports }, ended, images)
   }
 
   public dispose(): void {
@@ -222,7 +221,7 @@ export class SessionManager {
   public deleteSessions(sessionIds: string[], withWorktrees = false): Promise<void> { return this.removal.delete(sessionIds, withWorktrees) }
   public deletableWorktrees(sessionIds: string[]): string[] { return this.removal.deletableWorktrees(sessionIds) }
   public removeWorktree(projectId: string, path: string): Promise<void> { return this.removal.removeWorktree(projectId, path) }
-  public moveToWorktree(sessionId: string, name: string): Promise<MoveToWorktreeResult> { return new WorktreeMove(this.ports, this).move(sessionId, name) }
+  public moveToWorktree(sessionId: string, name: string, copy?: boolean): Promise<MoveToWorktreeResult> { return new WorktreeMove(this.ports, this).move(sessionId, name, copy) }
   public forkToWorktree(sessionId: string, name: string, pick?: WorktreeForkPick): Promise<MoveToWorktreeResult> { return new WorktreeFork(this.ports, this).fork(sessionId, name, pick) }
   public moveSession(sessionId: string, targetProjectId: string): void { this.lifecycle.moveSession(sessionId, targetProjectId) }
   public detachSession(childId: string): void { this.lifecycle.detachSession(childId) }
@@ -282,6 +281,7 @@ export class SessionManager {
       for (const engine of externalEngines(this.ports)) engine.dropSession(id)
     })
     this.sweeps.register('content', 'staging.sweep', (id) => this.ports.staging.sweep(id))
+    this.sweeps.register('content', 'drafts.forget', (id) => this.ports.drafts?.forget(id))
     this.sweeps.register('content', 'providers.releaseSession', (id) => this.ports.providers?.releaseSession(id))
     this.sweeps.register('content', 'browser.closeSession', (id) => this.ports.browser?.closeSession(id))
     this.sweeps.register('host', 'onSessionClosed', (id) => this.onSessionClosed?.(id))

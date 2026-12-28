@@ -25,6 +25,9 @@ export interface AgentTurns {
   startTurn(params: StartTurnParams): AgentRun
   reviveRun(params: ReviveRunParams): { run: AgentRun; ready: Promise<void> }
   openAsideFork?(params: AsideForkParams): AsideFork
+  folderGone?(cwd: string): boolean
+  hasProjectSettings?(cwd: string): Promise<boolean>
+  noteShippedSettings?(projectPath: string, listed: string[]): Promise<void>
 }
 
 export interface AgentDrafts {

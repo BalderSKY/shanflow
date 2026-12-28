@@ -10,6 +10,7 @@ export type TerminalErrorClass =
   | 'user_typing'
   | 'at_prompt'
   | 'plan_mode'
+  | 'read_only_review'
   | 'denied_by_rule'
   | 'user_declined'
   | 'open_failed'
@@ -42,7 +43,8 @@ const OPEN_FAILED: Record<Unavailable, string> = {
   'session-not-found': 'Terminals are not available right now.',
   limit:
     'This project already has as many open terminals as it can. Use one of them (list_terminals), or ask the user to close one.',
-  'spawn-failed': "The shell didn't start."
+  'spawn-failed': "The shell didn't start.",
+  'folder-missing': "This session's folder is missing. It may have been moved or renamed; tell the user."
 }
 
 export const terminalError = {
@@ -70,6 +72,11 @@ export const terminalError = {
     fail(
       'plan_mode',
       "Plan mode is on, so terminals are read-only: list_terminals and read_terminal work; run_in_terminal, send_keys and open_terminal don't."
+    ),
+  review: () =>
+    fail(
+      'read_only_review',
+      "This session is a review, so terminals are read-only: list_terminals and read_terminal work; run_in_terminal, send_keys and open_terminal don't, and the user can't allow them here."
     ),
   deniedByRule: (rule: string) => fail('denied_by_rule', `Your settings deny this command (${rule}).`),
   declined: () => fail('user_declined', 'The user declined.'),

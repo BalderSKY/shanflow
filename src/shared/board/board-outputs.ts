@@ -14,10 +14,23 @@ export const boardItemOutputs = (item: BoardItem): BoardOutput[] => Object.value
 const highestNumberUsed = (item: BoardItem): number =>
   Math.max(item.lastOutput ?? 0, ...boardItemOutputs(item).map((output) => output.n || 0))
 
+const aboutLine = (draft: BoardOutputDraft): string | undefined => oneLine(draft.about ?? '') || undefined
+
+const adderOf = (actor: BoardActor): string | undefined => (actor.kind === 'session' ? actor.sessionId : undefined)
+
 export function newBoardOutputs(item: BoardItem, actor: BoardActor, drafts: readonly BoardOutputDraft[]): BoardOutput[] {
   const from = highestNumberUsed(item) + 1
   const by = actor.kind === 'session' ? { by: actor.sessionId } : {}
-  return drafts.map((draft, i) => ({ ...draft, about: oneLine(draft.about ?? '') || undefined, n: from + i, ...by }))
+  return drafts.map((draft, i) => ({ ...draft, about: aboutLine(draft), n: from + i, ...by }))
+}
+
+export function splitRepeatedOutputs(outputs: readonly BoardOutput[], actor: BoardActor, drafts: readonly BoardOutputDraft[]) {
+  const repeats = (output: BoardOutput, draft: BoardOutputDraft): boolean => output.by === adderOf(actor) && sameBoardOutput(output, draft)
+  const listed = outputs.map((output) => {
+    const again = drafts.find((draft) => repeats(output, draft))
+    return again ? { ...output, about: aboutLine(again) ?? output.about } : output
+  })
+  return { listed, fresh: drafts.filter((draft) => !outputs.some((output) => repeats(output, draft))) }
 }
 
 export function numberBoardOutputs(item: BoardItem): BoardItem {
@@ -44,7 +57,7 @@ function outputValue(output: BoardOutputDraft): string {
     case 'build':
       return [output.name, output.version, output.path].join('\n')
     case 'tests':
-      return [output.passed, output.failed, output.source].join('\n')
+      return [output.passed, output.failed, output.source, output.about].join('\n')
     case 'text':
       return output.text
     default:

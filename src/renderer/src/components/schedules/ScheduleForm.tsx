@@ -57,7 +57,7 @@ interface FormModel {
   inSession: boolean
   when: ScheduleWhen | null
   echo: Echo | null
-  runsOn: RunsOn
+  runsOn: ReturnType<typeof useRunsOn>
   onRunsIn: (v: RunsIn) => void
   onProject: (id: ProjectId) => void
   tabs: ReturnType<typeof useRunsInTabs>
@@ -156,8 +156,8 @@ function TaskBox({ m, editing }: { m: FormModel; editing: boolean }) {
           </>
         ) : (
           <>
-            <ModelPill draft={draft} value={m.runsOn} onDraft={m.setDraft} />
-            <ModePill draft={draft} value={m.runsOn} onDraft={m.setDraft} />
+            <ModelPill draft={draft} {...m.runsOn} onDraft={m.setDraft} />
+            <ModePill draft={draft} value={m.runsOn.value} onDraft={m.setDraft} />
             <FolderPill draft={draft} onDraft={m.setDraft} />
           </>
         )}
@@ -223,7 +223,7 @@ function FormSheet({ form }: { form: ScheduleFormState }) {
   const ready = !!m.when && !m.echo?.warn && !!m.draft.prompt.trim() && !!m.draft.projectId && !busy
   const submit = (): void => {
     if (!ready || !m.when) return
-    const out = draftToSave(m.draft, m.when, m.name, m.runsOn)
+    const out = draftToSave(m.draft, m.when, m.name, m.runsOn.value)
     log('save', { id: out.id, target: out.target.kind, when: out.when.kind })
     setBusy(true)
     setError(null)

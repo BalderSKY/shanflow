@@ -24,7 +24,7 @@ export function quitRoster(roster: readonly NearLimitSessionRow[], sessions: rea
 
 export function quitRow(r: NearLimitSessionRow, s: QuitLiveState): QuitRow {
   const row = liveRow(r, s)
-  const compactable = r.engine === 'claude' && r.large === true && !row.waiting
+  const compactable = r.large === true && !row.waiting
   return { ...row, live: row.live || r.state === 'running', actions: r.actions, listWhenIdle: r.listWhenIdle, engine: r.engine, compactable }
 }
 

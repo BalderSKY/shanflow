@@ -13,7 +13,7 @@ import {
 import { accelHeld, isQuitChord, letterOf } from './accel'
 import { isAllowedExternalUrl, isSameAppDocument } from './web-containment'
 
-export const isDev = !!process.env['ELECTRON_RENDERER_URL']
+export const isDev = !!process.env['ELECTRON_RENDERER_URL'] && !app.isPackaged
 
 export const TITLEBAR_HEIGHT = 38
 

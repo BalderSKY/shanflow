@@ -55,7 +55,7 @@ export function usePinnedAt(
   return style
 }
 
-const TOP = ':scope > button, :scope > .rail-sub > .rail-sub-trigger'
+const TOP = ':scope > button, :scope > [role="group"] > button, :scope > .rail-sub > .rail-sub-trigger'
 const SUB = ':scope > button'
 
 function useMenuRoles(ref: React.RefObject<HTMLDivElement | null>): void {

@@ -3,16 +3,21 @@ import { agyConversationId } from '@shared/antigravity'
 import type { AgentEvent, PermissionMode } from '@shared/protocol'
 import type { Logger } from '../../platform/logger'
 import type { RemoteOpenFacts, StartTurnParams } from '../../ports'
-import { BOARD_SERVER, BROWSER_SERVER, CODEX_BUS_SERVER } from '../../app-mcp-names'
+import { BOARD_SERVER, BROWSER_SERVER, CODEX_BUS_SERVER, SESSION_MAP_SERVER } from '../../app-mcp-names'
 import { AGY_BROWSER_GUIDANCE, AGY_OWN_BROWSER_GUIDANCE } from '../../prompts/browser-guidance'
+import { NEW_CONVERSATION_NOTE } from '../../prompts/new-conversation'
 import { NEXT_STEP_GUIDANCE } from '../../prompts/next-step-guidance'
-import { AGY_AGENTS_GUIDANCE } from '../../prompts/nested-sessions-guidance'
+import { AGY_AGENTS_GUIDANCE, AGY_OTHER_SESSIONS_GUIDANCE } from '../../prompts/nested-sessions-guidance'
 import { AGY_PLAN_GUIDANCE } from '../../prompts/plan-guidance'
+import { agyReviewGuidance } from '../../prompts/antigravity-review'
 import { AGY_BOARD_GUIDANCE } from '../../prompts/board-guidance'
+import { AGY_SESSION_MAP_GUIDANCE } from '../../prompts/session-map-guidance'
 import { mediaCopier } from '../images'
+import { folderGone } from '../folder-gone'
+import { renewedLineId, type LedgerEntry } from '../item-ids'
 import type { PromptLedger } from '../ledger'
 import type { McpServerSpec } from '../step-types'
-import { newAcpCid, workspacesOf } from '../conversation'
+import { newAcpCid, workspacesOf, type RunKind } from '../conversation'
 import { AcpNormalizer } from './normalize'
 import { PhaseClock } from './phase-clock'
 import type { AcpRunDeps, Live } from './run-deps'
@@ -28,9 +33,14 @@ import type { SideUpdate } from './updates'
 
 export const turnClock = (log: Logger): PhaseClock => new PhaseClock('turn', log)
 
-export async function openSession(deps: AcpRunDeps, params: StartTurnParams, run: { cid: string; mode: PermissionMode; signal: AbortSignal; clock: PhaseClock; window: number }): Promise<AcpSession> {
+export async function openSession(deps: AcpRunDeps, params: StartTurnParams, run: { cid: string; signal: AbortSignal; clock: PhaseClock; window: number }): Promise<AcpSession> {
+  const gone = folderGone(params.cwd)
+  if (gone) {
+    void deps.sessions.drop(params.sessionId, 'folder gone')
+    throw gone
+  }
   await deps.remoteReady?.(params.sessionId)
-  const session = await deps.sessions.open(params.sessionId, run.cid, await openRequestOf(deps, params, run.mode, { signal: run.signal, window: run.window, mark: (p) => run.clock.mark(p) }))
+  const session = await deps.sessions.open(params.sessionId, run.cid, await openRequestOf(deps, params, { signal: run.signal, window: run.window, mark: (p) => run.clock.mark(p) }))
   if (session.mcpSettled) {
     await settled(session.mcpSettled, run.signal)
     run.clock.mark('MCP servers settled')
@@ -41,22 +51,40 @@ export async function openSession(deps: AcpRunDeps, params: StartTurnParams, run
 export const runCid = (deps: Pick<AcpRunDeps, 'sessions'>, params: StartTurnParams): string =>
   params.resume === undefined ? (deps.sessions.claimNew(params.sessionId) ?? newAcpCid()) : agyConversationId(params.resume)
 
+export function unaskedMark(deps: Pick<AcpRunDeps, 'userSettings'>, params: StartTurnParams, kind: RunKind, ledger: PromptLedger): { commandsUnasked?: PermissionMode } {
+  const { permissionMode, wake, attach } = params
+  if (kind !== 'turn' || wake || attach || permissionMode === 'bypass') return {}
+  if (!deps.userSettings?.runUnasked() || ledger.entries().some((e) => e.commandsUnasked)) return {}
+  return { commandsUnasked: permissionMode }
+}
+
+export function sayRenewed({ session }: Live, entry: LedgerEntry, emit: (itemId: string) => void): string | undefined {
+  if (!session.meta.renewed) return undefined
+  entry.renewed = true
+  session.saveMeta({ renewed: undefined })
+  emit(renewedLineId(entry.anchor))
+  return NEW_CONVERSATION_NOTE
+}
+
 export type OpenFacts = Omit<RemoteOpenFacts, 'resume' | 'permissionMode'>
 
-export async function openRequestOf(deps: Pick<AcpRunDeps, 'appTools' | 'where' | 'settings' | 'windows'>, params: OpenFacts, mode: PermissionMode, at: { signal?: AbortSignal; window?: number; mark?: OpenRequest['mark'] } = {}): Promise<OpenRequest> {
+export async function openRequestOf(deps: Pick<AcpRunDeps, 'appTools' | 'where' | 'settings' | 'windows'>, params: OpenFacts, at: { signal?: AbortSignal; window?: number; mark?: OpenRequest['mark'] } = {}): Promise<OpenRequest> {
   const specs = await deps.appTools.servers(params.sessionId, params)
   const settings = deps.settings(params)
   const ownVar = params.compactAt === undefined && deps.where.env[AGY_COMPACT_ENV] !== undefined
   const compactAt = ownVar ? undefined : agyStartLimit(params.compactAt, at.window || deps.windows.of(settings.model))
+  const serves = (server: string): boolean => specs.some((s) => s.name === server)
   const guidance = [
     AGY_PLAN_GUIDANCE,
-    ...(specs.some((s) => s.name === CODEX_BUS_SERVER) ? [AGY_AGENTS_GUIDANCE] : []),
+    ...(params.review ? [agyReviewGuidance()] : []),
+    ...(serves(CODEX_BUS_SERVER) ? [AGY_OTHER_SESSIONS_GUIDANCE, AGY_AGENTS_GUIDANCE] : []),
     ...(params.nextStepsOff === true ? [] : [NEXT_STEP_GUIDANCE]),
     ...browserGuidance(specs, params.chromeExtension === true),
-    ...(specs.some((s) => s.name === BOARD_SERVER) ? [AGY_BOARD_GUIDANCE] : []),
+    ...(serves(BOARD_SERVER) ? [AGY_BOARD_GUIDANCE] : []),
+    ...(serves(SESSION_MAP_SERVER) ? [AGY_SESSION_MAP_GUIDANCE] : []),
     ...(params.forkedFolderNote ? [params.forkedFolderNote] : [])
   ].join('\n\n')
-  return { cwd: params.cwd, dirs: workspacesOf(params).slice(1), specs, where: deps.where, settings, mode, signal: at.signal, compactAt, compactDefault: params.compactAt === undefined, guidance, mark: at.mark }
+  return { cwd: params.cwd, dirs: workspacesOf(params).slice(1), specs, where: deps.where, settings, signal: at.signal, compactAt, compactDefault: params.compactAt === undefined, guidance, mark: at.mark }
 }
 
 function browserGuidance(specs: McpServerSpec[], ownBrowser: boolean): string[] {

@@ -87,6 +87,7 @@ export class StopFlow {
   private settleOrphan(sessionId: string): void {
     if (!this.seams.status.isRunning(sessionId)) return
     slog.info(`[${sessionId.slice(0, 8)}] interrupt (Stop) with no run: settles the orphaned turn`)
+    this.seams.events.publish('stopRequested', sessionId)
     this.seams.status.turnSettled(sessionId, 'stopped')
   }
 

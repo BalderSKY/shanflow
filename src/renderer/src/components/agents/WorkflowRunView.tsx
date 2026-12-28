@@ -7,7 +7,7 @@ import { useDismiss } from '../lib/overlay/useDismiss'
 import { useConfirmKeys } from '../lib/overlay/useConfirmKeys'
 import { runGate, type OpenGate } from '../../tasks/gate'
 import { isTaskLive, taskElapsedMs } from '../../tasks/task-status'
-import { formatStopwatch, tokensShort } from '../lib/format'
+import { formatDuration, formatStopwatch, tokensShort } from '../lib/format'
 import { useNow } from '../lib/useNow'
 import { Dot, FactGap, Facts } from '../lib/FactDot'
 import { RunMark, runReading } from './WorkflowRunState'
@@ -32,7 +32,7 @@ function Vitals({
   const t = useT()
   const supportedModels = useStore((s) => s.supportedModels)
   const now = useNow(live)
-  const elapsed = task ? formatStopwatch(taskElapsedMs(task, now)) : undefined
+  const elapsed = task ? (live ? formatStopwatch : formatDuration)(taskElapsedMs(task, now)) : undefined
   const tokens = task?.usage?.totalTokens ? tokensShort(task.usage.totalTokens) : undefined
   const model = workflowModelReading(task, supportedModels)
   const { st, word } = runReading(task, now, waiting, launchFailed)

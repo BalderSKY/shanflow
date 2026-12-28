@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import { getT } from '../../i18n'
+import { getT, type T } from '../../i18n'
 
 export const isJustNow = (ts: number, now = Date.now()): boolean => now - ts < 60000
 
@@ -11,6 +11,13 @@ export function relTime(ts: number, now = Date.now()): string {
   const h = Math.floor(m / 60)
   if (h < 24) return t('chrome.time.hours', { n: h })
   return t('chrome.time.days', { n: Math.floor(h / 24) })
+}
+
+export function wordsAgo(t: T, ts: number, now: number): string {
+  const m = Math.floor((now - ts) / 60000)
+  if (m < 60) return t.relative(-m, 'minute')
+  const h = Math.floor(m / 60)
+  return h < 24 ? t.relative(-h, 'hour') : t.relative(-Math.floor(h / 24), 'day')
 }
 
 export function relAgo(ts: number): string {

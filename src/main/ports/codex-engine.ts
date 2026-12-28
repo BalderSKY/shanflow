@@ -41,7 +41,7 @@ export interface CodexRemotePort {
   onStatus(listener: (status: RemoteSyncStatus) => void): () => void
 }
 
-export type CodexAsideSource = EngineAsideSource
+export type CodexAsideSource = EngineAsideSource & { cwd: string }
 
 export interface CodexSignInPort {
   start(start: CodexSignInStart): Promise<CodexSignInStep>

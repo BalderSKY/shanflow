@@ -2,7 +2,7 @@
 import type { WorktreeFacts } from '@shared/protocol'
 import type { GitWorktree } from '../vcs/worktree-list'
 
-export type WorktreeTake = { from: string; by: 'carry' | 'copy' }
+export type WorktreeTake = { from: string; by: 'carry' | 'copy'; refuse?: () => boolean }
 
 export interface WorktreeGitService {
   agentRepo?(cwd: string, destination?: string): Promise<{ head: string; roots: string[] } | undefined>
@@ -11,7 +11,7 @@ export interface WorktreeGitService {
   remove(
     projectPath: string,
     wtPath: string,
-    opts: { force: boolean; deleteBranch?: string | undefined; forceDeleteBranch?: boolean }
+    opts: { force: boolean; deleteBranch?: string | undefined; forceDeleteBranch?: boolean; missing?: boolean | undefined }
   ): Promise<void>
   facts(wtPath: string, branch: string, base: string): Promise<WorktreeFacts>
   seed(projectPath: string, wtPath: string): Promise<number>

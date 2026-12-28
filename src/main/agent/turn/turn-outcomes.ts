@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+import { FOLDER_GONE } from '@shared/folder-gone'
 import type { InputQueue } from '../../input-queue'
 import { logger } from '../../platform/logger'
 import { claudeAuthReason, claudeFailure } from '../../transcript'
@@ -66,6 +67,12 @@ function closeOpenRows(host: Pick<OutcomeDeps, 'sessionId' | 'emit' | 'actions'>
   host.actions.clear()
 }
 
+export class FolderGoneError extends Error {
+  public constructor(folder: string) {
+    super(FOLDER_GONE + folder)
+  }
+}
+
 export function handleFailure(host: OutcomeDeps, err: unknown): TurnOutcome {
   settleOpenWork(host)
   host.input.close()
@@ -76,7 +83,7 @@ export function handleFailure(host: OutcomeDeps, err: unknown): TurnOutcome {
     return { needsContinue: false, compacted: host.generations.compacted }
   }
   const kind = claudeFailure(message, `${host.stderrTail()}\n${host.generations.lastAssistantText}`)
-  const failure = kind === 'other' && !host.sawInit() ? 'engine' : kind
+  const failure = kind === 'other' && !host.sawInit() && !(err instanceof FolderGoneError) ? 'engine' : kind
   const shown = failure === 'engine' || failure === 'model' ? withReason(message, host.stderrTail()) : message
   const authReason = failure === 'auth' ? claudeAuthReason(message) : undefined
   host.generations.returnUnread()

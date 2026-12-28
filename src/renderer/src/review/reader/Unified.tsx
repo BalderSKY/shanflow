@@ -37,7 +37,7 @@ export function Unified({
       drawStrip(ov.current, paneRef.current, draws, { tops: tops.current, spans: p.spans, cur, ticks })
   })
   useEffect(draw, [draws, cur, ticks])
-  const { keepPlace, holdPlace } = useKeepPlace({ placeRef, wrap }, p.rows, tops, paneRef)
+  const { keepPlace, holdPlace } = useKeepPlace({ placeRef, model }, p.rows, tops, paneRef)
   useEffect(() => {
     const ro = new ResizeObserver(draw)
     if (paneRef.current) ro.observe(paneRef.current)
@@ -45,14 +45,15 @@ export function Unified({
   }, [draw])
 
   useImperativeHandle(navRef, () => ({
-    keepPlace,
     toChange: (b) => {
       const s = p.spans[b]
       if (s && paneRef.current) scrollPaneTo(paneRef.current, spanY(tops.current, s)[0])
+      keepPlace()
     },
     toRow: (key) => {
       const el = paneRef.current
       if (el) el.scrollTop = Math.max(0, (tops.current[key % 1e7] ?? 0) - el.clientHeight * 0.4)
+      keepPlace()
     }
   }))
   const ctx: RowCtx = useMemo(
@@ -78,7 +79,7 @@ export function Unified({
         foldH={foldH}
         scrollRef={paneRef}
         topsRef={tops}
-        onScroll={draw}
+        onScroll={() => (keepPlace(), draw())}
         onLead={() => {}}
         onLayout={() => (holdPlace(), draw())}
         className="pu"

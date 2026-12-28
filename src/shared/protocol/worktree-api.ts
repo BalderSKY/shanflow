@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { ProjectId } from './brand'
+import type { ProjectId, SessionId } from './brand'
 import type { AgentEngine, Session } from './domain'
 import type { WorktreeFacts, WorktreeSetupInfo } from './domain'
 
@@ -31,7 +31,8 @@ export interface WorktreeForkPick {
 export type MoveToWorktreeResult =
   | { ok: true; worktree: ProjectWorktree; session: Session }
   | Exclude<CreateWorktreeResult, { ok: true }>
-  | { ok: false; reason: 'busy' }
+  | { ok: false; reason: 'busy' | 'nothing' }
+  | { ok: false; reason: 'shared'; by: SessionId }
 
 export interface WorktreeApi {
   getWorktreeSetup(projectId: string): Promise<WorktreeSetupInfo>
@@ -39,7 +40,7 @@ export interface WorktreeApi {
   listWorktrees(projectId: string): Promise<ProjectWorktree[]>
   createWorktree(projectId: string, name: string, branch?: WorktreeBranchPick): Promise<CreateWorktreeResult>
   changedFileCount(projectId: string, sessionId?: string): Promise<number>
-  moveToWorktree(sessionId: string, name: string): Promise<MoveToWorktreeResult>
+  moveToWorktree(sessionId: string, name: string, copy?: boolean): Promise<MoveToWorktreeResult>
   forkToWorktree(sessionId: string, name: string, fork?: WorktreeForkPick): Promise<MoveToWorktreeResult>
   getWorktreeFacts(projectId: string, path: string): Promise<WorktreeFacts>
   removeWorktree(projectId: string, path: string): Promise<void>

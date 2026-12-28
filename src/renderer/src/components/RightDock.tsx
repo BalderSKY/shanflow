@@ -13,6 +13,8 @@ import { BrowserSurface } from './browser/BrowserSurface'
 import { DetailsSurface } from './details/DetailsSurface'
 import { TasksOverlay } from './agents/TasksOverlay'
 import { BoardPanel } from './board/BoardPanel'
+import { SessionMapPanel } from './session-map/SessionMapPanel'
+import { MessagesPanel } from './messages/MessagesPanel'
 
 function panelClass(termDocked: boolean): string {
   return `panel${termDocked ? ' term-docked' : ''}`
@@ -44,6 +46,8 @@ function OverThread() {
   const detailsAt = useStore((s) => s.detailsAt)
   const tasksOver = useStore((s) => s.tasksAt !== null)
   const boardAt = useStore((s) => s.boardAt)
+  const sessionMapAt = useStore((s) => s.sessionMapAt)
+  const messagesAt = useStore((s) => (s.messagesOut ? s.messagesPlacement : null))
   const filesFloat = useStore((s) => s.filesAt === 'float')
   return (
     <>
@@ -54,6 +58,8 @@ function OverThread() {
       {detailsAt && <DetailsSurface placement={detailsAt} />}
       {tasksOver && <TasksOverlay />}
       {boardAt && <BoardPanel placement={boardAt} />}
+      {sessionMapAt && <SessionMapPanel placement={sessionMapAt} />}
+      {messagesAt && activeId && <MessagesPanel placement={messagesAt} />}
     </>
   )
 }

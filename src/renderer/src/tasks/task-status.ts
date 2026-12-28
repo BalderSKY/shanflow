@@ -61,8 +61,13 @@ export function taskStalled(t: SessionTask | undefined, now: number): boolean {
   return idle !== undefined && idle >= STALL_MS
 }
 
+function cutShortMs(t: SessionTask): number | undefined {
+  if (t.status !== 'stopped' && t.status !== 'failed') return undefined
+  return t.endTime !== undefined && t.startedAt !== undefined ? t.endTime - t.startedAt : undefined
+}
+
 export function taskElapsedMs(t: SessionTask, now: number): number | undefined {
-  const base = t.usage?.durationMs
+  const base = cutShortMs(t) ?? t.usage?.durationMs
   const idle = isTaskRunning(t) ? taskIdleMs(t, now) : undefined
   return idle === undefined ? base : (base ?? 0) + idle
 }

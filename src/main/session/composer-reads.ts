@@ -6,14 +6,17 @@ import { sessionRoot } from '@shared/protocol'
 import type { AgentRun, EnginePalette, Ports } from '../ports'
 import { resolveProjectPaths } from '../file-viewer/resolve-paths'
 import { isFilesRoot } from './files-root'
+import { offeredWorktrees } from './worktree-offers'
 import { requireSession } from './session-lookup'
+import { SessionDrafts, type SessionDraftsPorts } from './session-drafts'
 
 export interface ComposerReadsHost {
   liveRun: (sessionId: string) => AgentRun | undefined
   parkedRun: (sessionId: string) => AgentRun | undefined
 }
 
-type ComposerReadsPorts = Pick<Ports, 'sessionStore' | 'projectStore' | 'files' | 'agent' | 'settings' | 'enginePalette' | 'projectConfig'>
+type ComposerReadsPorts = Pick<Ports, 'sessionStore' | 'projectStore' | 'worktreeMetaStore' | 'worktreeGit' | 'files' | 'agent' | 'settings' | 'enginePalette' | 'projectConfig'> &
+  SessionDraftsPorts
 
 const slashSkill = (s: EngineSkill): SlashCommand => ({
   name: s.name,
@@ -40,10 +43,15 @@ function queryIn(dir: string, query: string): string {
 }
 
 export class ComposerReads {
+  public readonly drafts: SessionDrafts
+  private readonly picked = new Set<string>()
+
   public constructor(
     private readonly ports: ComposerReadsPorts,
     private readonly engine: ComposerReadsHost
-  ) {}
+  ) {
+    this.drafts = new SessionDrafts(ports)
+  }
 
   public listPalette(sessionId: string): PaletteItem[] {
     const session = requireSession(this.ports, sessionId)
@@ -93,9 +101,18 @@ export class ComposerReads {
     return port ? paletteItems(port, project.path, this.skillsOff(engine, projectId)) : this.ports.files.listPalette(project.path)
   }
 
-  public listProjectFiles(projectId: string, query: string, dirs?: string[]): Promise<FileRef[]> {
+  public folderPicked(dir: string): void {
+    this.picked.add(dir)
+  }
+
+  public async listProjectFiles(projectId: string, query: string, dirs?: string[], root?: string): Promise<FileRef[]> {
     const project = this.ports.projectStore.getProject(projectId)
-    return project ? this.searchFolders(project.path, dirs, query) : Promise.resolve([])
+    if (!project) return []
+    const saved = [project, ...this.ports.worktreeMetaStore.listWorktreeMeta(projectId)]
+    const chosen = (f: { path: string }): boolean => f.path === (root ?? project.path)
+    const folder = saved.find(chosen) ?? (await offeredWorktrees(this.ports, project)).find(chosen)
+    const added = dirs?.filter((dir) => this.picked.has(dir))
+    return folder ? this.searchFolders(folder.path, added, query) : []
   }
 
   public listRootDir(root: string, relDir: string): Promise<DirEntry[]> {

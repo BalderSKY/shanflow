@@ -2,10 +2,14 @@
 import { win32 } from 'path'
 
 const isWin = (): boolean => process.platform === 'win32'
+export const isMac = (): boolean => process.platform === 'darwin'
 
 export const nativePath = (p: string): string => (isWin() ? win32.normalize(p) : p)
 
-export const pathKey = (p: string): string => (isWin() ? win32.normalize(p).toLowerCase() : p)
+export const pathKey = (p: string): string => {
+  if (isWin()) return win32.normalize(p).toLowerCase()
+  return isMac() ? p.normalize('NFC') : p
+}
 
 const trimmedKey = (p: string): string => pathKey(p).replace(/(?<=.)[\\/]+$/, '')
 
@@ -16,3 +20,6 @@ export const isWithinPath = (path: string, folder: string): boolean => {
   const f = pathKey(folder).replace(/[\\/]+$/, '')
   return p === f || p.startsWith(f + (isWin() ? '\\' : '/'))
 }
+
+export const spelledAs = (path: string, folder: string): string =>
+  isMac() && isWithinPath(path, folder) ? folder + pathKey(path).slice(pathKey(folder).length) : nativePath(path)

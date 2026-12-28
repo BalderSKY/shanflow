@@ -4,6 +4,7 @@ import type { ActionCard, ActionKind, ActionStatus } from '@shared/protocol'
 import type { FrameContentBlock } from './history/transcript-frame'
 import { cardDetail, classify, extractText, label, resultLabel, showsOutput, summarize, taskCardFields } from './tool-format'
 import { isDestructive, isEgress } from './tool-danger'
+import { neverRan } from './prompts/sent-now'
 import { imageDataUrls } from './transcript'
 
 export function toolCard(name: string, id: string, input: FrameContentBlock['input'], resolve: (id: string) => string) {
@@ -23,6 +24,7 @@ export function toolCard(name: string, id: string, input: FrameContentBlock['inp
 
 export function toolResult(kind: ActionKind, block: FrameContentBlock, denied: boolean, hasInitialOutput: boolean) {
   const text = extractText(block.content)
+  if (block.is_error && neverRan(text)) return { text, output: '', patch: { status: 'error' as const, resultLabel: 'interrupted' } }
   const status: ActionStatus = block.is_error ? 'error' : 'done'
   const label = block.is_error ? undefined : resultLabel(kind, text)
   const images = block.is_error ? [] : imageDataUrls(block.content)

@@ -6,11 +6,11 @@ import type { FileModel } from './model'
 import { findingRow, hitClasses, slotRows, tickRows, type FindingTick, type ReaderFinding } from './findings'
 import type { Row } from './rows'
 import { placeAt, placeY, type Place, type Tops } from './geometry'
+import { followPlace } from './follow'
 
 export interface ViewNav {
   toChange: (b: number) => void
   toRow: (key: number) => void
-  keepPlace: () => void
 }
 
 export interface ViewProps {
@@ -38,28 +38,32 @@ export interface ViewFindings {
 }
 
 export function useKeepPlace(
-  { placeRef, wrap }: Pick<ViewProps, 'placeRef' | 'wrap'>,
+  { placeRef, model }: Pick<ViewProps, 'placeRef' | 'model'>,
   rows: Row[],
   topsRef: { current: Tops },
   paneRef: RefObject<HTMLElement | null>
-): { keepPlace: () => void; holdPlace: () => void } {
-  const openedAt = useRef<number | null>(null)
-  const save = (): void => {
+): { keepPlace: () => void; holdPlace: () => boolean } {
+  const { changes } = model
+  const heldAt = useRef<number | null>(null)
+  const keepPlace = (): void => {
     const y = paneRef.current!.scrollTop
-    if (y !== openedAt.current || !placeRef.current) placeRef.current = placeAt(rows, topsRef.current, y)
+    if (y === heldAt.current && placeRef.current) return
+    heldAt.current = y
+    placeRef.current = placeAt(rows, topsRef.current, y, changes)
   }
-  const close = useEffectEvent(save)
-  const restore = (): void => {
-    if (!placeRef.current) return
-    paneRef.current!.scrollTop = placeY(rows, topsRef.current, placeRef.current) ?? 0
-    openedAt.current = paneRef.current!.scrollTop
+  const holdPlace = (): boolean => {
+    const from = heldAt.current
+    const was = placeRef.current
+    placeRef.current = was && followPlace(was, changes, rows)
+    if (placeRef.current) paneRef.current!.scrollTop = placeY(rows, topsRef.current, placeRef.current) ?? 0
+    else {
+      keepPlace()
+      if (was && placeRef.current) (placeRef.current as Place).before = was.before ?? was
+    }
+    heldAt.current = paneRef.current!.scrollTop
+    return heldAt.current !== from
   }
-  const open = useEffectEvent(restore)
-  useLayoutEffect(() => open(), [wrap])
-  useLayoutEffect(() => () => close(), [])
-  useLayoutEffect(() => () => void (openedAt.current = null), [rows])
-  const holdPlace = (): void => void (paneRef.current!.scrollTop === openedAt.current && restore())
-  return { keepPlace: save, holdPlace }
+  return { keepPlace, holdPlace }
 }
 
 export function scrollPaneTo(pane: HTMLElement, y: number): void {

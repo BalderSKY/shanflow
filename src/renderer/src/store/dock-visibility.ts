@@ -92,8 +92,11 @@ type RailState = Pick<
   | 'detailsAt'
   | 'tasksAt'
   | 'boardAt'
+  | 'sessionMapAt'
   | 'asides'
   | 'asidePlacement'
+  | 'messagesOut'
+  | 'messagesPlacement'
 >
 
 const FULLS: readonly (readonly [PanelFacet, (s: RailState) => boolean])[] = [
@@ -103,7 +106,8 @@ const FULLS: readonly (readonly [PanelFacet, (s: RailState) => boolean])[] = [
   ['details', (s) => s.detailsAt === 'full'],
   ['files', filesFullShown],
   ['tasks', (s) => s.tasksAt === 'full'],
-  ['board', (s) => s.boardAt === 'full']
+  ['board', (s) => s.boardAt === 'full'],
+  ['sessionMap', (s) => s.sessionMapAt === 'full']
 ]
 
 export function fullFacets(s: RailState): PanelFacet[] {
@@ -128,7 +132,9 @@ const FLOATS: readonly (readonly [PanelFacet, (s: RailState) => boolean])[] = [
   ['files', (s) => s.filesAt === 'float'],
   ['tasks', (s) => s.tasksAt === 'float'],
   ['board', (s) => s.boardAt === 'float'],
-  ['asides', (s) => s.asidePlacement === 'float' && !!s.activeId && !!s.asides[s.activeId]?.open]
+  ['sessionMap', (s) => s.sessionMapAt === 'float'],
+  ['asides', (s) => s.asidePlacement === 'float' && !!s.activeId && !!s.asides[s.activeId]?.open],
+  ['messages', (s) => s.messagesPlacement === 'float' && s.messagesOut && !!s.activeId]
 ]
 
 export function floatedFacet(s: RailState): PanelFacet | null {
@@ -166,7 +172,7 @@ export function shownPanel(s: SideState): { facet: PanelFacet; at: ShownAt } | n
 
 export function sideFree(s: RailState): boolean {
   const overUp =
-    s.termAt != null || s.detailsAt != null || s.tasksAt != null || s.boardAt != null || s.reviewFloat || s.filesAt === 'float' || s.browserFloat
+    s.termAt != null || s.detailsAt != null || s.tasksAt != null || s.boardAt != null || s.sessionMapAt != null || s.reviewFloat || s.filesAt === 'float' || s.browserFloat
   return s.view === 'session' && !s.sideHidden && !overUp && !panelShown(s)
 }
 
@@ -226,4 +232,26 @@ export function boardDocked(s: Omit<BoardScreenState, 'boardAt'>): boolean {
 
 export function boardOnScreen(s: BoardScreenState): boolean {
   return s.boardAt !== null || boardDocked(s)
+}
+
+type DockedPanelState = Omit<BoardScreenState, 'boardAt'>
+
+export function sessionMapDocked(s: DockedPanelState): boolean {
+  return s.panelFacet === 'sessionMap' && panelOpen(s) && !reviewDockShown(s)
+}
+
+export function sessionMapOnScreen(s: DockedPanelState & Pick<State, 'sessionMapAt'>): boolean {
+  return s.sessionMapAt !== null || sessionMapDocked(s)
+}
+
+export function messagesDocked(s: Omit<BoardScreenState, 'boardAt'>): boolean {
+  return s.panelFacet === 'messages' && panelOpen(s) && !reviewDockShown(s)
+}
+
+export function messagesShown(s: Pick<State, 'messagesOut' | 'activeId' | 'view' | 'sideHidden'>): boolean {
+  return s.messagesOut && !!s.activeId && isDockShownView(s.view) && !s.sideHidden
+}
+
+export function messagesOnScreen(s: DockedPanelState & Pick<State, 'messagesOut'>): boolean {
+  return messagesShown(s) || (messagesDocked(s) && isDockShownView(s.view))
 }

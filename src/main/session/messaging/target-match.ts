@@ -18,17 +18,22 @@ function titleMatches(q: string, candidates: Session[]): Session[] {
   return candidates.filter((s) => s.title.toLowerCase().includes(name))
 }
 
+const bare = (target: string): string => target.trim().replace(/^#/, '')
+
+export function exactTarget(target: string, candidates: Session[]): Session | undefined {
+  const q = bare(target)
+  return candidates.find((s) => s.id === q) ?? onlyOne(byShortId(q, candidates)) ?? onlyOne(exactNames(q, candidates))
+}
+
 export function pickTarget(target: string, candidates: Session[], pinned: Session | undefined): Session | undefined {
-  const q = target.trim().replace(/^#/, '')
-  const byId = candidates.find((s) => s.id === q) ?? onlyOne(byShortId(q, candidates))
-  if (byId) return byId
-  const exact = exactNames(q, candidates)
-  if (exact.length === 1) return exact[0]
+  const exactly = exactTarget(target, candidates)
+  if (exactly) return exactly
+  const exact = exactNames(bare(target), candidates)
   if (pinned && (!exact.length || exact.includes(pinned))) return pinned
-  return onlyOne(titleMatches(q, candidates))
+  return onlyOne(titleMatches(bare(target), candidates))
 }
 
 export function offeredFor(target: string, candidates: Session[]): { offered: Session[]; unmatched: boolean } {
-  const matched = titleMatches(target.trim().replace(/^#/, ''), candidates)
+  const matched = titleMatches(bare(target), candidates)
   return matched.length > 1 ? { offered: matched, unmatched: false } : { offered: candidates, unmatched: !matched.length }
 }

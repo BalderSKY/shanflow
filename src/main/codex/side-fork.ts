@@ -4,11 +4,14 @@ import type { AsideLookup, AsideQuestion, PromptImage } from '@shared/protocol'
 import { logger } from '../platform/logger'
 import { lookupsOf } from './aside-lookups'
 import { closeEphemeral } from './cross-agent'
-import { errorCode } from './errors'
+import { errorCode, errorText } from './errors'
+import { threadUnknown } from './gone-thread'
 import type { AsideAnswer, AsideStream, AsideUsage, CodexAsideSource } from '../ports'
 import { ASIDE_SIDE_BOUNDARY, asideSideQuestion, cleanAside } from '../prompts/aside'
 import type { ThreadAppTools } from './mcp/thread-app-tools'
 import { threadConfig, userInput } from './options'
+import { readLock } from './read-lock'
+import { helperTrust } from './project-trust'
 import { failClosedReply } from './server-requests'
 import type { ServerNotification } from './server/protocol/ServerNotification'
 import type { ServerRequest } from './server/protocol/ServerRequest'
@@ -61,7 +64,7 @@ export class CodexSideFork {
     const { signal } = stream
     try {
       const rpc = await this.deps.rpc()
-      const open = 'thread' in source ? await forkOf(rpc, source.thread) : freshIn(rpc, source.cwd)
+      const open = 'thread' in source ? await forkOf(rpc, source.thread, source.cwd) : freshIn(rpc, source.cwd)
       const tools = await this.deps.appTools.open(sessionId, { nextStepsOff: source.nextStepsOff })
       try {
         if (signal.aborted) return null
@@ -108,36 +111,53 @@ type OpenSide = (tools: Record<string, JsonValue>) => Promise<Side>
 
 const NO_WEB = { web_search: 'disabled' }
 
-async function forkOf(rpc: RpcConnection, agentSessionId: string): Promise<OpenSide> {
-  const { thread } = await rpc.request('thread/read', { threadId: codexThreadId(agentSessionId), includeTurns: false })
-  return async (tools) => {
-    const { thread: fork, model } = await rpc.request('thread/fork', {
-      threadId: thread.id,
-      ephemeral: true,
-      excludeTurns: true,
-      ...(thread.model ? { model: thread.model } : {}),
-      approvalPolicy: 'never',
-      sandbox: 'read-only',
-      config: { ...threadConfig(thread.cwd, []), ...tools }
+async function forkOf(rpc: RpcConnection, agentSessionId: string, cwd: string): Promise<OpenSide> {
+  const fresh = freshIn(rpc, cwd)
+  const thread = await threadOf(rpc, codexThreadId(agentSessionId))
+  if (!thread) return fresh
+  return (tools) =>
+    forkThread(rpc, thread, tools).catch((err: unknown) => {
+      if (threadUnknown(err, thread.path)) return fresh(tools)
+      throw err
     })
-    return { id: fork.id, of: thread.id, effort: thread.reasoningEffort, model }
+}
+
+async function threadOf(rpc: RpcConnection, threadId: string): Promise<Thread | undefined> {
+  try {
+    return (await rpc.request('thread/read', { threadId, includeTurns: false })).thread
+  } catch (err) {
+    if (threadUnknown(err)) return undefined
+    throw err
   }
 }
 
+async function forkThread(rpc: RpcConnection, thread: Thread, tools: Record<string, JsonValue>): Promise<Side> {
+  const lock = readLock()
+  const { thread: fork, model } = await rpc.request('thread/fork', {
+    threadId: thread.id,
+    ephemeral: true,
+    excludeTurns: true,
+    ...(thread.model ? { model: thread.model } : {}),
+    approvalPolicy: 'never',
+    ...lock.sandbox,
+    config: { ...threadConfig(thread.cwd, [], await helperTrust(rpc, thread.cwd)), ...lock.config, ...tools }
+  })
+  return { id: fork.id, of: thread.id, effort: thread.reasoningEffort, model }
+}
+
 function freshIn(rpc: RpcConnection, cwd: string): OpenSide {
+  const lock = readLock()
   return async (tools) => {
     const { thread, model } = await rpc.request('thread/start', {
       cwd,
       ephemeral: true,
       approvalPolicy: 'never',
-      sandbox: 'read-only',
-      config: { ...threadConfig(cwd, []), ...tools, ...NO_WEB }
+      ...lock.sandbox,
+      config: { ...threadConfig(cwd, [], await helperTrust(rpc, cwd)), ...lock.config, ...tools, ...NO_WEB }
     })
     return { id: thread.id, of: thread.id, model }
   }
 }
-
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 function answer(text: string, usage: AsideUsage | undefined): AsideAnswer | null {
   const cleaned = cleanAside(text)

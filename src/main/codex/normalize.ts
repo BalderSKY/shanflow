@@ -5,7 +5,7 @@ import { asyncQuestionEvent, isAsyncQuestion, type AgentMessage } from './async-
 import { CardSettlement } from './card-settlement'
 import { cardsFor, completionsFor } from './cards'
 import type { CommandOutputSink, TurnUsageMeterPort } from './m3-seams'
-import { completionEvents, lateCompletionEvents, noticeText, planSteps } from './normalize-events'
+import { completionEvents, lateCompletionEvents, noticeText, planSteps, reconnectEvents } from './normalize-events'
 import { partialKey } from './replay'
 import { isOwnReply } from './user-messages'
 import type { ServerNotification } from './server/protocol/ServerNotification'
@@ -55,7 +55,7 @@ export class LiveNormalizer {
     const notice = noticeText(n)
     if (notice !== undefined) {
       log.info(`notice ${n.method}`, notice)
-      return []
+      return this.suspended ? [] : reconnectEvents(this.ctx.sessionId, n)
     }
     return this.route(n)
   }

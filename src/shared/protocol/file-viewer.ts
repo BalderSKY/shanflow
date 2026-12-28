@@ -61,6 +61,8 @@ export interface FileChanged {
 
 export interface DemoMount {
   url: string
+  tooBig: boolean
+  canOpen: boolean
 }
 
 export interface FileViewerApi {
@@ -75,6 +77,7 @@ export interface FileViewerApi {
   unwatchViewerFile(path: string): Promise<void>
   onFileChanged(handler: (change: FileChanged) => void): () => void
   mountDemo(path: string): Promise<DemoMount>
+  onDemoBlocked(handler: (guestId: number) => void): () => void
   listRootDir(root: string, relDir: string): Promise<DirEntry[]>
   filterRootFiles(root: string, query: string): Promise<string[]>
   resolveRootPaths(root: string, paths: string[]): Promise<Record<string, string>>

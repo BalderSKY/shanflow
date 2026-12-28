@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
-import type { Board, BoardActor, BoardStage, BoardType } from '@shared/protocol'
+import type { Board, BoardActor, BoardListView, BoardStage, BoardType } from '@shared/protocol'
 
 export const BOARD_USER: BoardActor = { kind: 'user' }
 
@@ -30,3 +30,5 @@ export function freshBoard(): Board {
     items: []
   }
 }
+
+export const BOARD_LIST_VIEW: BoardListView = { by: 'stages', heads: {} }

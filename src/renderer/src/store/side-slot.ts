@@ -11,8 +11,9 @@ function undock(s: State, dock: PanelFacet): void {
   else s.toggleDockCollapsed()
 }
 
-function putFloatAway(s: State, float: PanelFacet): void {
+export function putFloatAway(s: State, float: PanelFacet): void {
   if (float === 'asides') s.toggleAsides()
+  else if (float === 'messages') s.closeMessages()
   else if (isTool(float)) s.dismissTool(float)
 }
 

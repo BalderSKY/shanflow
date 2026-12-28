@@ -3,7 +3,7 @@ import { join } from 'path'
 import { BrowserWindow, type WebContents } from 'electron'
 import { CHANNELS, type FileOpenRequest, type FindInPageOptions } from '@shared/protocol'
 import { SenderFileWatchers } from '../file-viewer/viewer-watch'
-import { DEMO_PARTITION, DEMO_SCHEME, unmountDemo } from '../file-viewer/demo-protocol'
+import { admitDemo, containDemo } from '../file-viewer/demo-guest'
 import {
   blockReloadAccelerators,
   isDev,
@@ -54,7 +54,6 @@ function createFileViewerWindow(): void {
     fileViewerWindow = null
     viewerReady = false
     pendingOpen = null
-    unmountDemo()
   })
 
   openLinksExternally(fileViewerWindow.webContents)
@@ -66,18 +65,11 @@ function createFileViewerWindow(): void {
   }
 }
 
-function hardenWebviewAttach(wc: import('electron').WebContents): void {
+function hardenWebviewAttach(wc: WebContents): void {
   wc.on('will-attach-webview', (event, webPreferences, params) => {
-    webPreferences.nodeIntegration = false
-    webPreferences.contextIsolation = true
-    webPreferences.sandbox = true
-    webPreferences.webSecurity = true
-    delete webPreferences.preload
-    delete params.allowpopups
-    const partition = params.partition ?? ''
-    const src = params.src ?? ''
-    if (partition !== DEMO_PARTITION || !src.startsWith(`${DEMO_SCHEME}://`)) event.preventDefault()
+    if (!admitDemo(webPreferences, params)) event.preventDefault()
   })
+  wc.on('did-attach-webview', (_e, guest) => containDemo(guest))
 }
 
 function surfaceFileViewer(): void {

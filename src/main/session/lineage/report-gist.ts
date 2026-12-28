@@ -44,6 +44,10 @@ export function startedByUser(page: HistoryPage, endedAt: number): boolean {
   return false
 }
 
+const COMMAND_CHARS = 200
+
+export const commandName = (command: string): string => command.trim().replace(/\s+/g, ' ').slice(0, COMMAND_CHARS)
+
 export function reportFindings(page: HistoryPage): CodeReviewOpenFinding[] {
   const calls = page.items.flatMap((it): CodeReviewEvent[] =>
     it.kind === 'action' && it.card.codeReview ? [{ kind: 'call', id: it.card.id, call: it.card.codeReview }] : []

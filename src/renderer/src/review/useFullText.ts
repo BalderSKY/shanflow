@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import { useEffect, useState } from 'react'
 import type { FileChange, FileContent } from '@shared/protocol'
+import { isTextOf } from '../components/diff/fullFileDiff'
 
 interface Read {
   file: FileChange
@@ -19,7 +20,10 @@ export function useFullText(sessionId: string | null, selected: FileChange | und
     let cancelled = false
     window.api
       .readReviewFile(sessionId!, path)
-      .then((c) => !cancelled && setRead({ file, content: c }))
+      .then((c) => {
+        const newer = c.kind === 'text' && c.text != null && !isTextOf(file.hunks, c.text)
+        if (!cancelled) setRead({ file, content: newer ? { kind: 'missing', path } : c })
+      })
       .catch(() => !cancelled && setRead({ file, content: { kind: 'missing', path } }))
     return () => {
       cancelled = true

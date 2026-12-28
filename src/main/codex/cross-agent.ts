@@ -12,7 +12,10 @@ import type { CommandLedger } from './command-ledger'
 import type { CommandReaper } from './command-reaper'
 import { Deferred } from './waiters'
 import { TERMINAL_WAIT_MS } from './run-hosts'
-import { canonicalPaths, modeTuple, threadConfig, wireEffort } from './options'
+import { canonicalPaths, threadConfig, wireEffort } from './options'
+import { readLock } from './read-lock'
+import { writeLock } from './write-lock'
+import { helperTrust } from './project-trust'
 import { historyFromTurns } from './replay'
 import { failClosedReply } from './server-requests'
 import type { ServerNotification } from './server/protocol/ServerNotification'
@@ -50,21 +53,23 @@ export class CodexCrossAgents implements CrossAgentRunner {
       const { cwd, additionalDirectories } = canonicalPaths({ cwd: spec.cwd, additionalDirectories: spec.writes ? spec.gitRoots ?? [] : [] })
       const model = codexWireModel(spec.model)
       const mcpOff = await userMcpOff(rpc, cwd)
+      const trust = await helperTrust(rpc, cwd)
       spec.signal.throwIfAborted()
-      const write = spec.writes && modeTuple('acceptEdits', [cwd, ...additionalDirectories], spec.network)
+      const write = spec.writes ? writeLock(cwd, additionalDirectories, spec.network === true, !!spec.bypass) : undefined
+      const lock = readLock()
       const { thread } = await rpc.request('thread/start', {
         cwd,
         ephemeral: true,
         approvalPolicy: 'never',
-        sandbox: write ? write.sandbox : 'read-only',
+        ...(write ? write.thread : lock.sandbox),
         ...(model ? { model } : {}),
-        config: { ...threadConfig(cwd, additionalDirectories), ...mcpOff }
+        config: { ...threadConfig(cwd, additionalDirectories, trust), ...mcpOff, ...(write ?? lock).config }
       })
       threadId = thread.id
       detach = this.deps.router.attach(thread.id, run)
       if (spec.signal.aborted) return run.outcome()
       const input = [{ type: 'text' as const, text: spec.prompt, text_elements: [] }]
-      run.turnId = (await rpc.request('turn/start', { threadId: thread.id, input, ...(write && { approvalPolicy: 'never', sandboxPolicy: write.sandboxPolicy }), effort: wireEffort(spec.effort), summary: 'auto' })).turn.id
+      run.turnId = (await rpc.request('turn/start', { threadId: thread.id, input, ...(write && { approvalPolicy: 'never', ...write.turn }), effort: wireEffort(spec.effort), summary: 'auto' })).turn.id
       await run.done
       return run.outcome()
     } catch (err) {
@@ -107,8 +112,12 @@ export async function closeEphemeral(rpc: RpcConnection, threadId: string, runni
 }
 
 export async function userMcpOff(rpc: RpcConnection, cwd: string): Promise<Record<string, boolean>> {
-  const { config } = await rpc.request('config/read', { cwd, includeLayers: false })
-  const names = Object.keys(serverTables(config)).filter((n) => KEY_SEGMENT.test(n))
+  const { config, layers } = await rpc.request('config/read', { cwd, includeLayers: true })
+  const definedIn = (project: boolean): Set<string> =>
+    new Set((layers ?? []).filter((l) => (l.name.type === 'project') === project).flatMap((l) => Object.keys(serverTables(l.config))))
+  const [projects, others] = [definedIn(true), definedIn(false)]
+  const loads = (name: string): boolean => !projects.has(name) || others.has(name)
+  const names = Object.keys(serverTables(config)).filter((n) => KEY_SEGMENT.test(n) && loads(n))
   return { ...Object.fromEntries(names.map((n) => [`mcp_servers.${n}.enabled`, false])), 'apps._default.enabled': false }
 }
 

@@ -10,7 +10,7 @@ type ActionItem = Extract<ThreadItem, { role: 'action' }>
 type AskItem = ActionItem & { card: { nextStep: NextStep } }
 
 const isWrapUpItem = (it: ThreadItem): it is ActionItem => it.role === 'action' && isWrapUp(it.card.tool)
-const asksNextStep = (it: ThreadItem): it is AskItem => isWrapUpItem(it) && !!it.card.nextStep?.ask
+const asksNextStep = (it: ThreadItem): it is AskItem => isWrapUpItem(it) && it.card.status !== 'error' && !!it.card.nextStep?.ask
 
 export type NextForm = { id: string; step: NextStep } | undefined
 export type NextReply = { step: NextStep; label: string }
@@ -22,8 +22,10 @@ export function withoutWrapUp(items: ThreadItem[]): { items: ThreadItem[]; next?
   return { items: items.filter((it) => !isWrapUpItem(it)), next }
 }
 
+const answersOnBoard = ({ board }: Extract<ThreadItem, { role: 'user' }>): boolean => board?.by.kind === 'user'
+
 export const lastSettling = (blocks: Block[]): number =>
-  blocks.findLastIndex((b) => (b.kind === 'user' ? sentByYou(b.item) : b.items.some(asksNextStep)))
+  blocks.findLastIndex((b) => (b.kind === 'user' ? sentByYou(b.item) || answersOnBoard(b.item) : b.items.some(asksNextStep)))
 
 export function nextReply(items: ThreadItem[], sent: ThreadItem): NextReply | undefined {
   if (sent.role !== 'user' || !mayBeNextStepReply(sent.text)) return undefined

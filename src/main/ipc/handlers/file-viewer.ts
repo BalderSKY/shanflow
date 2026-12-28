@@ -4,7 +4,8 @@ import type { FileOpenRequest, FindInPageOptions } from '@shared/protocol'
 import { readFileForViewer } from '../../file-viewer/file-viewer'
 import { mountDemo } from '../../file-viewer/demo-protocol'
 import { pathKind } from '../../file-viewer/resolve-paths'
-import { viewerRoots } from '../../allowed-root'
+import { underAllowedRoot, viewerRoots } from '../../allowed-root'
+import { launchRoots } from './os'
 import {
   findInViewer,
   markViewerReady,
@@ -40,7 +41,10 @@ export function fileViewerHandlers(
     stopFindInPage: () => stopFindInViewer(),
     watchViewerFile: (path: string, sender?: WebContents) => watchViewerFile(path, sender!),
     unwatchViewerFile: (path: string, sender?: WebContents) => unwatchViewerFile(path, sender!),
-    mountDemo: (path: string) => mountDemo(path, viewerRoots(ctx.projectStore)),
+    mountDemo: async (path: string) => ({
+      ...(await mountDemo(path, viewerRoots(ctx.projectStore))),
+      canOpen: underAllowedRoot(path, launchRoots(ctx))
+    }),
     listRootDir: (root: string, relDir: string) => ctx.manager.composerReads.listRootDir(root, relDir),
     filterRootFiles: (root: string, query: string) => ctx.manager.composerReads.filterRootFiles(root, query),
     resolveRootPaths: (root: string, paths: string[]) => ctx.manager.composerReads.resolveRootPaths(root, paths),

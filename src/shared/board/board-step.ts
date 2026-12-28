@@ -4,6 +4,7 @@ import type {
   BoardActor,
   BoardChange,
   BoardHistoryLine,
+  BoardImage,
   BoardItem,
   BoardOutput,
   BoardOutputDraft,
@@ -11,13 +12,14 @@ import type {
   BoardRefusalReason,
   BoardStageRecord
 } from '@shared/protocol'
-import { newBoardOutputs } from './board-outputs'
+import { newBoardOutputs, splitRepeatedOutputs } from './board-outputs'
 import { boardRefusal } from './board-refusals'
 import { boardItemByNumber, boardStageRecord, nextBoardStage } from './board-read'
 
 export interface BoardApplyContext {
   readonly at: number
   readonly newId: string
+  readonly images?: BoardImage[] | undefined
 }
 
 export interface BoardReviewEnded {
@@ -29,6 +31,7 @@ export interface BoardReviewEnded {
   by: BoardActor
   tell: BoardActor
   comment?: string | undefined
+  images?: BoardImage[] | undefined
   nextStageName?: string | undefined
 }
 
@@ -100,8 +103,9 @@ export function patchStageRecord(item: BoardItem, stageId: string, patch: Partia
 }
 
 export function addOutputsToStage(step: BoardStep, item: BoardItem, stageId: string, drafts: readonly BoardOutputDraft[]): BoardItem {
-  const added = newBoardOutputs(item, step.actor, drafts)
-  const noted = patchStageRecord(item, stageId, { outputs: [...boardStageRecord(item, stageId).outputs, ...added] })
+  const { listed, fresh } = splitRepeatedOutputs(boardStageRecord(item, stageId).outputs, step.actor, drafts)
+  const added = newBoardOutputs(item, step.actor, fresh)
+  const noted = patchStageRecord(item, stageId, { outputs: [...listed, ...added] })
   return added.reduce(linkOutput, noted)
 }
 

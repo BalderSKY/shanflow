@@ -411,6 +411,7 @@
   color: var(--text-2);
 }
 .aside-err .retry {
+  flex: none;
   padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: var(--r-2);

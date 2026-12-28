@@ -1,5 +1,8 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { HookNote, HookNotePatch } from '@shared/protocol'
+import { forgetAbove } from '../../thread/new-conversation'
+import { opensPlanTurn } from '../thread-reconcile'
+import type { ThreadItem } from '../types'
 import { appendItem, nextId, updateNote } from '../helpers'
 import type { EventHandlers } from './kit'
 import { trace } from '../../components/lib/trace'
@@ -7,7 +10,7 @@ import { getT } from '../../i18n'
 
 const evlog = trace('event')
 
-export const notesEvents: EventHandlers<'note.added' | 'note.updated' | 'conversation.reset'> = {
+export const notesEvents: EventHandlers<'note.added' | 'note.updated' | 'conversation.reset' | 'conversation.renewed'> = {
   'note.added': (set, _get, e) => {
     const sid = e.sessionId
     evlog('note.added', { sid, id: e.note.id, kind: e.note.kind })
@@ -27,7 +30,19 @@ export const notesEvents: EventHandlers<'note.added' | 'note.updated' | 'convers
     set((s) => ({
       threads: { ...s.threads, [sid]: [{ id: nextId(), role: 'scope', label: getT()('chrome.thread.conversationReset') }] }
     }))
+  },
+
+  'conversation.renewed': (set, _get, e) => {
+    const sid = e.sessionId
+    evlog('conversation.renewed', { sid })
+    set((s) => ({ threads: { ...s.threads, [sid]: withNewConversation(s.threads[sid] ?? [], e.itemId) } }))
   }
+}
+
+function withNewConversation(items: ThreadItem[], id: string): ThreadItem[] {
+  const at = Math.max(items.findLastIndex(opensPlanTurn), 0)
+  if (!items.slice(0, at).some((it) => it.role === 'user' || it.role === 'assistant')) return items
+  return forgetAbove(items.toSpliced(at, 0, { id, role: 'notice', notice: { kind: 'new-conversation' } }))
 }
 
 function mergeHook(note: HookNote & { id: string }, patch: HookNotePatch): HookNote & { id: string } {

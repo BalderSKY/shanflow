@@ -24,6 +24,7 @@ import type {
   WakeTask
 } from '@shared/protocol'
 import type { AppToolServer } from './app-tool-host'
+import type { CommandsEnded } from './background-commands'
 import type { TurnConfig } from './turn-config'
 import type { DiagramCheck } from './diagram-validator'
 import type { QuestionAnchor } from './answered-question-store'
@@ -72,8 +73,12 @@ export interface ToolPermissionRequest {
   danger?: DangerKind | undefined
   agentId?: string | undefined
   escalationReason?: string | undefined
+  autoUnchecked?: true | undefined
   toolUseId?: string | undefined
   approval?: EngineApproval | undefined
+  cwd?: string | undefined
+  deletes?: string[] | undefined
+  outsideSandbox?: true | undefined
   signal?: AbortSignal | undefined
   anchor?: QuestionAnchor | undefined
   foreign?: true | undefined
@@ -147,6 +152,7 @@ export interface SubAgentCallbacks {
   onSubAgentMessage?: ((raw: unknown) => void) | undefined
   subAgentDroppedTokens?: ((agentId: string) => number) | undefined
   backgroundAgents?: BackgroundAgentSink | undefined
+  onCommandsEnded?: CommandsEnded | undefined
 }
 
 export interface RunCallbacks extends SubAgentCallbacks {
@@ -211,6 +217,7 @@ export type TurnCompleteInfo = TurnEnd & {
   turnId: string
   needsContinue: boolean
   compacted: boolean
+  maybeStoppedOnPhone?: true | undefined
   unsend?: UnsendCandidate | undefined
   unanswered?: true | undefined
   returnedSteers?: SteerStopVerdict[] | undefined

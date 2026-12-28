@@ -16,15 +16,17 @@ import type { IdleParkController } from '../warm/idle-park'
 import type { AutoTitleController } from './turn-title'
 import type { RunCallbackFactory } from './run-callbacks'
 import type { TurnSeams } from './turn-seams'
+import type { RecoveredSteer } from './turn-events'
 import { liveOptions } from './live-options'
 import { returnRefusedSteer } from './steer-recovery'
-import { requireSession } from '../session-lookup'
+import { folderGone, requireSession } from '../session-lookup'
+import { letGoneConversationGo } from '../gone-conversation'
 import { logger } from '../../platform/logger'
 import { turnDims } from '../../analytics/usage-dims'
 
 const rlog = logger('turn-runner')
 
-type TurnRunnerPorts = Pick<Ports, 'agent' | 'providers' | 'sessionStore' | 'transcripts' | 'usage'>
+type TurnRunnerPorts = Pick<Ports, 'agent' | 'answeredQuestions' | 'interrupted' | 'providers' | 'sessionStore' | 'subagents' | 'transcripts' | 'usage'>
 
 export interface TurnRequest {
   sessionId: string
@@ -35,6 +37,7 @@ export interface TurnRequest {
   clientMsgId?: string | undefined
   wake?: WakeTask[] | undefined
   now?: boolean | undefined
+  composed?: RecoveredSteer | undefined
 }
 
 export interface TurnRunnerParts {
@@ -72,16 +75,19 @@ export class TurnRunner {
     if (this.registry.isRunning(sessionId)) {
       throw new Error('A turn is already running for this session.')
     }
+    if (req.wake) this.registry.carryHoldThroughWake(sessionId)
+    else if (!req.continuation) this.registry.endCarriedHold(sessionId)
     const config = this.config.resolveTurnConfig(session, perCall)
     if (!req.continuation && !isBareCommand(prompt)) this.ports.usage?.count('turn.sent', turnDims(config))
     const fingerprint = turnConfigFingerprint(config)
     const predictedReason = this.warmPark.predictor.coldWriteRisk(sessionId, perCall).reason
-    const adopted = this.warmPark.tryAdopt(sessionId, fingerprint, config.model)
+    const adopted = this.adoptParked(session, fingerprint, config.model)
     if (adopted) {
       this.adoptRun(adopted, fingerprint, req, predictedReason)
       return
     }
     this.parts.spawner.dropWarmNewAgentId(sessionId)
+    letGoneConversationGo(this.ports, session)
     if (isUntitled(session.title)) session.title = placeholderTitle(prompt)
     const autoContinued = req.continuation?.autoContinued ?? false
     this.beginTurn(session, { prompt, perCall, images, autoContinued, predictedReason }, config.model, fingerprint)
@@ -194,6 +200,11 @@ export class TurnRunner {
     this.runTurn({ sessionId, prompt: ctx.prompt, perCall: ctx.perCall, images: ctx.images, continuation })
   }
 
+  private adoptParked(session: Session, fingerprint: string, model: ModelId): AgentRun | null {
+    if (folderGone(this.ports, session)) this.warmPark.evict(session.id, 'stopped')
+    return this.warmPark.tryAdopt(session.id, fingerprint, model)
+  }
+
   private adoptRun(run: AgentRun, fingerprint: string, req: TurnRequest, predictedReason?: ColdWriteReason): void {
     const { sessionId, prompt, perCall, images } = req
     this.idlePark.clearIdleDefer(sessionId)
@@ -215,6 +226,7 @@ export class TurnRunner {
       opts.model,
       fingerprint
     )
+    if (req.clientMsgId && req.composed) this.seams.events.publish('steerSent', sessionId, req.composed)
     void (async () => {
       try {
         await run.steering?.push({
@@ -227,7 +239,7 @@ export class TurnRunner {
           ...(req.wake ? { wake: req.wake } : {})
         })
       } catch (err) {
-        returnRefusedSteer(this.seams, sessionId, { clientMsgId: req.clientMsgId ?? randomUUID(), text: prompt, images }, err)
+        returnRefusedSteer(this.seams, sessionId, req.composed ?? { clientMsgId: req.clientMsgId ?? randomUUID(), text: prompt, images }, err)
         return
       }
       this.parts.titles.adoptGeneratedTitle(sessionId, prompt, run)

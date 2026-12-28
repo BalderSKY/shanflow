@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
 import type { PushFailure, PushFix } from '@shared/protocol'
+import { baseLetters } from '@shared/fold'
 import { basename, dirname, resolve } from 'path'
 import { classifyPush, gitMessage, remoteMessage } from './classify'
 import { ghInstalled, ghSignedIn } from './gh'
@@ -88,7 +89,7 @@ async function repoName(cwd: string): Promise<string | undefined> {
   if (!common) return undefined
   const dir = resolve(cwd, common)
   const name = basename(dir) === '.git' ? basename(dirname(dir)) : basename(dir).replace(/\.git$/, '')
-  const safe = name.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 100)
+  const safe = baseLetters(name).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 100)
   return validRepoName(safe) ? safe : undefined
 }
 

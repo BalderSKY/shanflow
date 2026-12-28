@@ -6,6 +6,7 @@ import { approvalReply, elicitationReply, killReply } from './approval-replies'
 import { autoReviewDenial } from './auto-review'
 import type { CancelMode, RequestsHost, RequestsPort } from './features'
 import { busApproval } from './mcp/bus-approval'
+import { refusedInReview } from './review-lock'
 import { failClosedReply } from './server-requests'
 import type { RequestId } from './server/protocol/RequestId'
 import type { ServerNotification } from './server/protocol/ServerNotification'
@@ -54,6 +55,7 @@ export class RunRequests implements RequestsPort {
     try {
       const bus = busApproval(req, this.host.rootThreadId())
       if (bus) return Promise.resolve(bus)
+      if (this.host.review && refusedInReview(req)) return Promise.resolve(failClosedReply(req))
       const ask = this.askFor(req)
       return ask === undefined ? Promise.resolve(failClosedReply(req)) : this.open(req, ask)
     } catch (err) {

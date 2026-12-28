@@ -58,7 +58,7 @@ export class AcpAsides {
     if (lent) return this.forked(lent, { sessionId, facts, frame: '', ask, stream, clock })
     try {
       const context = 'thread' in source ? this.deps.frame(source.thread) : undefined
-      return await this.shots.prompt({ ...facts, mode: 'default' }, stream.signal, async (wire, frame) => {
+      return await this.shots.prompt(facts, stream.signal, async (wire, frame) => {
         clock.mark('session open')
         return this.answer(wire, { sessionId, facts, frame, ask, stream, clock })
       }, context)
@@ -89,7 +89,7 @@ export class AcpAsides {
       job.clock.mark('forked')
       if (signal.aborted) return null
       const modes = new ModeTable(session.profile, fork.value)
-      await applySettings(conn, agyId, modes, { settings: job.facts.settings, mode: 'default', signal })
+      await applySettings(conn, agyId, modes, { settings: job.facts.settings, signal })
       const id = agyId
       return await this.answer({ conn, agyId: id, listen: (l) => void (detach = session.lend(id, { ...l, closed: () => undefined })) }, job)
     } catch (err) {

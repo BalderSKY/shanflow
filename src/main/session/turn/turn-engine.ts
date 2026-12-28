@@ -16,6 +16,7 @@ import type {
 } from '@shared/protocol'
 import { sessionEngine } from '@shared/codex'
 import { externalEngines, type AgentRun, type AsideForkParams, type CarrySeedParams, type Ports, type SteerControl } from '../../ports'
+import { LargeSessions } from '../warm/large-sessions'
 import type { WarmParkManager } from '../warm/warm-park'
 import type { WarmPoolSpawner } from '../warm/warm-pool-spawner'
 import type { RunRegistry } from '../run-registry'
@@ -45,6 +46,7 @@ export class TurnEngine {
   public readonly workflows: EngineWorkflows
   public readonly crossAgents: CrossAgents
   public readonly newThreads: NewThreadWarm
+  public readonly large: LargeSessions
 
   public constructor(
     private ports: Ports,
@@ -63,6 +65,7 @@ export class TurnEngine {
     this.crossAgents = parts.crossAgents
     this.workflows = parts.workflows
     this.newThreads = parts.newThreads
+    this.large = new LargeSessions(ports, state.warmPark)
   }
 
   public backgroundAgents(sessionId?: string): number { return this.status.engineAgents(sessionId) }
@@ -179,8 +182,9 @@ export class TurnEngine {
   }
 
   public async taskOutput(sessionId: string, taskId: string): Promise<TaskOutputTail | null> {
+    const held = this.ports.codexEngine?.backgroundCommandOutput?.(sessionId, taskId)
     const run = this.liveRun(sessionId) ?? this.parkedRun(sessionId)
-    return (await run?.readTaskOutput?.(taskId).catch(() => null)) ?? null
+    return held ?? (await run?.readTaskOutput?.(taskId).catch(() => null)) ?? null
   }
 
   public detachRun(sessionId: string): void {
@@ -257,22 +261,8 @@ export class TurnEngine {
     }
   }
 
-  private largeParkedSessions(): string[] {
-    return this.warmPark.parkedSessionIds().filter((id) => this.isLarge(id))
-  }
-
-  public isLarge(sessionId: string, risk?: ColdWriteRisk): boolean {
-    const { predictor } = this.warmPark
-    const session = this.ports.sessionStore.getSession(sessionId)
-    return session !== undefined && predictor.overFloor(session) && predictor.compactionBurnReason(sessionId, {}, risk) === undefined
-  }
-
-  public largeParkedSessionCount(): number {
-    return this.largeParkedSessions().length
-  }
-
   public async compactLargeSessions(timeoutMs = 60_000): Promise<void> {
-    const batch = this.largeParkedSessions().map((id) => {
+    const batch = this.large.parked().map((id) => {
       this.runner.runTurn({ sessionId: id, prompt: '/compact', perCall: {} })
       return this.registry.released(id)
     })

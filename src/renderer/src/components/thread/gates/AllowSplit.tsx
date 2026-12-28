@@ -2,9 +2,13 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { SmallChevron } from '../../icons'
 import { RailMenu, type MenuPos } from '../../sidebar/RailMenu'
+import { claim } from '../../lib/menu-nav'
+import { layoutRect } from '../../../fontScale'
 import { useT } from '../../../i18n'
 import { lineText, type ScopeLine } from './allow-choices'
 import { Button } from '../../controls'
+
+const MENU_PADDING_AND_BORDER = 12
 
 export interface SplitItem {
   key: string
@@ -26,25 +30,29 @@ export function AllowSplit({
   const t = useT()
   const split = useRef<HTMLSpanElement>(null)
   const chev = useRef<HTMLButtonElement>(null)
-  const [menu, setMenu] = useState<MenuPos | null>(null)
+  const [menu, setMenu] = useState<(MenuPos & { widest: number }) | null>(null)
   const open = (fromKeyboard: boolean): void => {
     const r = split.current!.getBoundingClientRect()
-    setMenu({ x: r.left, y: r.bottom, fromKeyboard })
+    setMenu({ x: r.left, y: r.bottom, widest: layoutRect(split.current!.parentElement!).width, fromKeyboard })
   }
   const close = (): void => {
     setMenu(null)
     chev.current?.focus({ preventScroll: true })
   }
+  const onEsc = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return
+    claim(e)
+    close()
+  }
   const onSplitKey = (e: KeyboardEvent): void => {
+    if (menu) onEsc(e)
     if (e.key !== 'ArrowDown' || !items.length) return
     e.preventDefault()
     open(true)
   }
   const onMenuKey = (e: KeyboardEvent): void => {
     e.stopPropagation()
-    if (e.key !== 'Escape') return
-    e.preventDefault()
-    close()
+    onEsc(e)
   }
   return (
     <span className="dc-split" ref={split} onKeyDown={onSplitKey}>
@@ -70,7 +78,7 @@ export function AllowSplit({
         <span className="dc-split-host" onKeyDown={onMenuKey}>
           <RailMenu pos={menu} onClose={() => setMenu(null)} className="ctx-menu perm-menu" alsoInside={[chev]}>
             {items.map((item) => (
-              <ScopeRow key={item.key} item={item} />
+              <ScopeRow key={item.key} item={item} widest={menu.widest} />
             ))}
           </RailMenu>
         </span>
@@ -79,12 +87,12 @@ export function AllowSplit({
   )
 }
 
-function ScopeRow({ item }: { item: SplitItem }) {
+function ScopeRow({ item, widest }: { item: SplitItem; widest: number }) {
   const { line } = item
   return (
     <>
       {item.apart && <div className="rail-div" />}
-      <button type="button" className="pm-item" onClick={item.pick}>
+      <button type="button" className="pm-item" style={{ maxWidth: widest - MENU_PADDING_AND_BORDER }} onClick={item.pick}>
         <span className="l">{item.label}</span>
         <span className="d">
           {line.lead}

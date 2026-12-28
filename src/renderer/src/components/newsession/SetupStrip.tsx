@@ -9,6 +9,7 @@ import { relAge } from './age'
 import { WorktreeList } from './WorktreeList'
 import { ListHead, NoMatch, filterHit } from './ListHead'
 import './setup-strip.css'
+import { CleanedInput } from '../lib/CleanedInput'
 import { isComposing } from '../lib/keyboard'
 import { FactDot } from '../lib/FactDot'
 import { useEscape } from '../lib/overlay/escape'
@@ -330,14 +331,14 @@ export function SetupStrip({ projectId, projectName, projectPath, taskText, onIs
                 onClick={mustAdopt ? undefined : pickCreateName}
               >
                 <Plus className="bg" />
-                <input
+                <CleanedInput
                   ref={nameInputRef}
                   type="text"
                   value={nameChoice.kind === 'create' ? wtName : (nameEdit ?? '')}
                   placeholder="worktree-name"
                   spellCheck={false}
                   aria-label={t('chrome.setup.newWorktreeName')}
-                  onChange={(e) => onNameInput(e.target.value)}
+                  onText={onNameInput}
                   onKeyDown={onNameKey}
                 />
                 <span className="val">{t('chrome.setup.new')}</span>
@@ -382,14 +383,14 @@ export function SetupStrip({ projectId, projectName, projectPath, taskText, onIs
                 onClick={pickCreateBranch}
               >
                 <Plus className="bg" />
-                <input
+                <CleanedInput
                   ref={branchInputRef}
                   type="text"
                   value={branchChoice.kind === 'create' ? branchName : (branchEdit ?? autoBranch)}
                   placeholder="new-branch-name"
                   spellCheck={false}
                   aria-label={t('chrome.setup.newBranchName')}
-                  onChange={(e) => onBranchInput(e.target.value)}
+                  onText={onBranchInput}
                   onKeyDown={onBranchKey}
                 />
                 <span className="val">{t('chrome.setup.off', { base })}</span>
