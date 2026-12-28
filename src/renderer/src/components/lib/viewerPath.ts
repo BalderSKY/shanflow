@@ -1,9 +1,20 @@
 // Copyright (c) 2026 Mai Hữu Lợi. Licensed under PolyForm Strict 1.0.0.
+function normalizeWindowsPath(p: string): string {
+  const path = p.replace(/^\/(?=[A-Za-z]:[\\/])/, '')
+  return /^[A-Za-z]:[\\/]/.test(path) ? path.replace(/\//g, '\\') : p
+}
+
 export function resolveViewerPath(projectPath: string | undefined, p: string, home?: string): string {
   if (home && /^~[\\/]/.test(p)) return home + p.slice(1)
-  if (isAbsolutePath(p) || !projectPath) return p
-  const win = /^[A-Za-z]:\\|^\\\\/.test(projectPath)
-  return win ? `${projectPath.replace(/[\\/]+$/, '')}\\${p.replace(/\//g, '\\')}` : `${projectPath.replace(/\/+$/, '')}/${p}`
+  if (!projectPath) return p
+  const win = /^[A-Za-z]:[\\/]|^\\\\/.test(projectPath)
+  if (win) {
+    const normalized = normalizeWindowsPath(p)
+    if (isAbsolutePath(normalized)) return normalized
+    return `${projectPath.replace(/[\\/]+$/, '')}\\${normalized.replace(/\//g, '\\')}`
+  }
+  if (isAbsolutePath(p)) return p
+  return `${projectPath.replace(/\/+$/, '')}/${p}`
 }
 
 const slashed = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '')
